@@ -1,0 +1,28 @@
+# Go
+/bin/
+/tmp/
+*.exe
+*.test
+*.out
+coverage.*
+.task
+
+# Local settings and editors
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+CLAUDE.md
+claude.md
+
+# Sandbox settings for trying agentopo on itself. Other projects commit theirs.
+/agentopo.yaml
+/dev/agentopo.yaml
+
+# Sentinel binaries that go:embed picks up; .gitkeep lets the package compile without them.
+/internal/linuxenv/dist/*
+!/internal/linuxenv/dist/.gitkeep
+
+# Plans, measurements, and other working notes that are not documentation.
+/notes/

@@ -1,0 +1,20 @@
+# Tested with Claude Code.
+key_env: ANTHROPIC_API_KEY
+host: api.anthropic.com
+header: X-Api-Key
+allow:
+  - POST /v1/messages
+  - POST /v1/messages/count_tokens
+  - GET /v1/models
+  - GET /v1/models/*
+drop_headers: [Anthropic-Workspace-Id]
+refuse_keys:
+  sk-ant-admin: it is an admin key; use an ordinary API key
+  sk-ant-oat: it is a subscription token; use an API key
+env:
+  ANTHROPIC_BASE_URL: "{{base_url}}"
+  # Unlike ANTHROPIC_API_KEY, this skips the login screen and the question whether to trust a found key.
+  ANTHROPIC_AUTH_TOKEN: "{{placeholder}}"
+env_defaults:
+  # Updates and telemetry go to hosts that the sandbox cannot reach.
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"

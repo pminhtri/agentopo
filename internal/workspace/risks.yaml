@@ -1,0 +1,103 @@
+# Files that can run something on the host without the user starting it on purpose.
+# `agentopo diff` and `agentopo apply` point them out. Patterns work like those of fs.deny_read,
+# and the first match counts. Files of one agent belong in internal/agent/catalog instead.
+
+- reason: it decides what your next sandbox may do
+  paths:
+    - "**/agentopo.yaml"
+
+- reason: it runs in your CI
+  paths:
+    - "**/.github/**"
+    - "**/.gitlab-ci.yml"
+    - "**/.circleci/**"
+    - "**/azure-pipelines*.yml"
+    - "**/Jenkinsfile*"
+
+- reason: Git may run programs because of it
+  paths:
+    - "**/.husky/**"
+    - "**/.githooks/**"
+    - "**/.pre-commit-config.yaml"
+    - "**/lefthook.y*ml"
+    - "**/.gitattributes"
+    - "**/.gitmodules"
+    # A folder with this file can pass as a repository, whose settings start programs.
+    - "**/HEAD"
+
+- reason: it can start programs when you open the folder
+  paths:
+    - "**/.vscode/**"
+    - "**/.idea/**"
+    - "**/.zed/**"
+    - "**/.devcontainer/**"
+    - "**/.devcontainer.json"
+    - "**/*.code-workspace"
+    - "**/.envrc"
+
+- reason: agents on this computer follow it
+  paths:
+    - "**/AGENTS.md"
+
+- reason: it runs when you build, test, or install
+  paths:
+    - "**/Makefile*"
+    - "**/GNUmakefile"
+    - "**/*.mk"
+    - "**/CMakeLists.txt"
+    - "**/*.cmake"
+    - "**/Taskfile*"
+    - "**/justfile"
+    - "**/package.json"
+    - "**/*.config.*js"
+    - "**/*.config.*ts"
+    - "**/gulpfile.*"
+    - "**/Gruntfile.*"
+    - "**/setup.py"
+    - "**/setup.cfg"
+    - "**/pyproject.toml"
+    - "**/conftest.py"
+    - "**/noxfile.py"
+    - "**/tox.ini"
+    - "**/build.rs"
+    - "**/Cargo.toml"
+    - "**/go.mod"
+    - "**/composer.json"
+    - "**/*.gradle*"
+    - "**/gradlew*"
+    - "**/gradle-wrapper.*"
+    - "**/mvnw*"
+    - "**/pom.xml"
+    - "**/*.*proj"
+    - "**/*.targets"
+    - "**/*.props"
+    - "**/Rakefile"
+    - "**/Gemfile"
+    - "**/*Dockerfile*"
+    - "**/*Containerfile*"
+    - "**/*compose*.y*ml"
+
+- reason: it is a script or program
+  paths:
+    - "**/*.sh"
+    - "**/*.bash"
+    - "**/*.zsh"
+    - "**/*.fish"
+    - "**/*.ps1"
+    - "**/*.psm1"
+    - "**/*.bat"
+    - "**/*.cmd"
+    - "**/*.com"
+    - "**/*.vbs"
+    - "**/*.exe"
+    - "**/*.dll"
+    - "**/*.so"
+    - "**/*.dylib"
+    - "**/*.msi"
+    - "**/*.lnk"
+    - "**/*.jar"
+
+# Tools keep their settings in hidden files, and many settings can name a program.
+- reason: it is a hidden file, which a tool may obey
+  paths:
+    - "**/.*/**"

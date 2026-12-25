@@ -1,0 +1,6 @@
+# A frozen snapshot, so every setup installs the same versions. apt verifies the signatures.
+Types: deb
+URIs: http://snapshot.ubuntu.com/ubuntu/@APT_SNAPSHOT@
+Suites: noble noble-updates noble-security
+Components: main universe
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg

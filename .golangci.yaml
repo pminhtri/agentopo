@@ -1,0 +1,179 @@
+# golangci-lint v2: strict on correctness and security, light on style.
+# Docs: https://golangci-lint.run/docs/configuration/file/
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+  modules-download-mode: readonly
+  relative-path-mode: gomod
+
+linters:
+  # An explicit list, so upgrading golangci-lint never adds linters silently.
+  default: none
+  enable:
+    # Correctness
+    - errcheck
+    - govet
+    - staticcheck
+    - ineffassign
+    - unused
+    - nilerr
+    - errorlint
+    - exhaustive
+    - forcetypeassert
+    - durationcheck
+    - copyloopvar
+    - fatcontext
+    - unconvert
+    - wastedassign
+
+    # Security
+    - gosec
+    - bidichk
+    - bodyclose
+    - noctx
+    - containedctx
+    - errchkjson
+    - depguard
+
+    # Maintainability, with generous limits
+    - revive
+    - gocritic
+    - gocognit
+    - nolintlint
+    - errname
+    - predeclared
+    - gochecknoinits
+    - forbidigo
+    - misspell
+    - usestdlibvars
+    - sloglint
+    - usetesting
+    - modernize
+    - funlen
+    - intrange
+
+  settings:
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+        - shadow
+
+    staticcheck:
+      checks:
+        - all
+        - -ST1000 # package comments
+        - -ST1020 # doc comment form
+        - -ST1021
+        - -ST1022
+
+    gosec:
+      excludes:
+        - G104 # errcheck covers it
+        - G204 # running container engines with arguments is the purpose of this program
+
+    depguard:
+      rules:
+        main:
+          deny:
+            - pkg: io/ioutil
+              desc: "deprecated: use io or os instead"
+            - pkg: github.com/pkg/errors
+              desc: "use standard library errors and fmt.Errorf"
+
+    exhaustive:
+      default-signifies-exhaustive: true
+
+    gocognit:
+      min-complexity: 30
+
+    nolintlint:
+      require-specific: true
+      require-explanation: true
+
+    sloglint:
+      no-mixed-args: true
+      key-naming-case: snake
+
+    funlen:
+      lines: 100
+      statements: 50
+      ignore-comments: true
+
+    forbidigo:
+      # Match by package, not by how a file names its import.
+      analyze-types: true
+      forbid:
+        - pattern: ^print(ln)?$
+          msg: use log/slog
+        - pattern: ^fmt\.Print(f|ln)?$
+          msg: use log/slog (fmt.Print* is fine under cmd/)
+
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - performance
+      disabled-checks:
+        - hugeParam
+        - rangeValCopy
+
+    revive:
+      rules:
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: deep-exit
+        - name: defer
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: errorf
+        - name: early-return
+        - name: indent-error-flow
+        - name: superfluous-else
+        - name: unreachable-code
+        - name: unconditional-recursion
+        - name: modifies-value-receiver
+        - name: waitgroup-by-value
+        - name: datarace
+        - name: use-any
+        - name: argument-limit
+          arguments: [8]
+
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - std-error-handling
+      - common-false-positives
+    rules:
+      - path: _test\.go
+        linters:
+          - gosec
+          - gocognit
+          - forcetypeassert
+          - containedctx
+          - noctx
+          - bodyclose
+          - errchkjson
+      - path: ^cmd/
+        linters:
+          - forbidigo
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    gofumpt:
+      module-path: agentopo
+    goimports:
+      local-prefixes:
+        - agentopo
+  exclusions:
+    generated: lax

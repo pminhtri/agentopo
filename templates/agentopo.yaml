@@ -1,0 +1,50 @@
+version: v1alpha1
+
+# "gvisor" (own kernel, monitored; needs `agentopo setup`) or "container" (shares the kernel, not monitored).
+isolation: gvisor
+
+# Container engine for isolation "container": "auto" (docker, fallback podman), "docker", or "podman".
+runtime: auto
+
+# Image to run the AI agent inside. The agent runs as the image's user.
+# "agentopo-workbench" is built on first use: Ubuntu with git, compilers, Python, SSH, and a user with sudo.
+image: agentopo-workbench
+
+# Folder that the sandbox gets a copy of. It must be in the folder where you run agentopo.
+workspace:
+  host: .
+  container: /workspace
+
+# Hard resource limits enforced by the container runtime.
+resources:
+  cpus: 2
+  memory: 4g
+  pids_limit: 1024 # gVisor needs about two per process
+
+# audit: record file activity (see `agentopo events`). deny_read: files that never enter the sandbox.
+fs:
+  audit: true
+  deny_read:
+    - "**/.env"
+    - "**/.env.*"
+    - "**/*.pem"
+    - "**/*.key"
+    - "**/.git/config"
+
+# Outbound network policy. Only HTTPS to exactly these names works, through a proxy that records every connection.
+# The agent can send your code to any name listed here, so add hosts such as github.com only when it needs them.
+network:
+  egress: proxy # "proxy" (only the hosts below) or "none" (offline)
+  # Hosts for common tasks: npm, python, go, rust, java, dotnet, ruby, github.
+  # Add your own groups in ~/.agentopo/host-groups/<name>.yaml.
+  allow_groups: []
+  allow_domains: []
+    # - docs.example.com
+
+# Model providers whose API keys stay on the host. The agent can use the model but never sees the key.
+# Built in: anthropic, openai, google. Add any other in ~/.agentopo/providers/<name>.yaml (see README.md).
+# Each key is read from the terminal where you run agentopo, for example from OPENAI_API_KEY.
+credentials: []
+
+# Environment variables passed to the sandbox. The agent can read them, so put no secrets here.
+env: {}

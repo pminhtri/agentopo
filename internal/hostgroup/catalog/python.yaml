@@ -1,0 +1,2 @@
+# pip, uv, and Poetry.
+hosts: [pypi.org, files.pythonhosted.org]

@@ -1,0 +1,19 @@
+command: [codex]
+resume: [resume, --last]
+version_command: [codex, --version]
+builder: docker.io/library/node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+install: |
+  npm install --global --no-fund --no-audit --loglevel=error --prefix "$PREFIX" @openai/codex@{{version}}
+  cp /usr/local/bin/node "$PREFIX/bin/node"
+provider: openai
+hosts: [api.openai.com, auth.openai.com, chatgpt.com]
+brokered_files:
+  .codex/config.toml: |
+    model_provider = "broker"
+
+    [model_providers.broker]
+    name = "broker"
+    base_url = "{{base_url}}/v1"
+    env_key = "OPENAI_API_KEY"
+    supports_websockets = false
+instructions: ["**/.codex/**"]

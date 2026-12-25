@@ -1,0 +1,2 @@
+# Maven and Gradle with its plugins. The Gradle wrapper downloads Gradle itself from GitHub, so it also needs the group github.
+hosts: [repo.maven.apache.org, repo1.maven.org, plugins.gradle.org, plugins-artifacts.gradle.org, services.gradle.org]

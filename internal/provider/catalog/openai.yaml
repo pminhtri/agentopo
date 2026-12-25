@@ -1,0 +1,19 @@
+# Tested with Codex and aider. Codex reads the address from its own settings; see internal/agent.
+key_env: OPENAI_API_KEY
+host: api.openai.com
+header: Authorization
+scheme: Bearer
+allow:
+  - POST /v1/responses
+  - POST /v1/responses/compact
+  - POST /v1/chat/completions
+  - GET /v1/models
+  - GET /v1/models/*
+drop_headers: [OpenAI-Organization, OpenAI-Project]
+refuse_keys:
+  sk-admin-: it is an admin key; use a project API key
+env:
+  OPENAI_BASE_URL: "{{base_url}}/v1"
+  OPENAI_API_BASE: "{{base_url}}/v1"
+  OPENAI_API_KEY: "{{placeholder}}"
+  CODEX_API_KEY: "{{placeholder}}"

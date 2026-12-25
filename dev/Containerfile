@@ -1,0 +1,9 @@
+# Linux test environment for contributors (task dev:test); never shipped with agentopo.
+# The digest is the multi-arch index, so it works on amd64 and arm64. Keep the tag in step with go.mod.
+FROM docker.io/library/golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e
+
+# The source is mounted from the host, where Git may report a different owner.
+ENV GOFLAGS=-buildvcs=false
+WORKDIR /src
+
+CMD ["go", "test", "-race", "./..."]

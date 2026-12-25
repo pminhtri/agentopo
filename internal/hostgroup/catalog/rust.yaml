@@ -1,0 +1,2 @@
+# Cargo and rustup.
+hosts: [crates.io, index.crates.io, static.crates.io, static.rust-lang.org]

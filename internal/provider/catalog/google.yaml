@@ -1,0 +1,15 @@
+# Tested with Gemini CLI, which also needs an authentication type in its own settings; see internal/agent.
+key_env: GEMINI_API_KEY
+host: generativelanguage.googleapis.com
+header: X-Goog-Api-Key
+allow:
+  - POST /v1beta/models/*:generateContent
+  - POST /v1beta/models/*:streamGenerateContent
+  - POST /v1beta/models/*:countTokens
+  - GET /v1beta/models
+  - GET /v1beta/models/*
+drop_headers: [X-Goog-User-Project]
+drop_query: [userProject, quotaUser]
+env:
+  GOOGLE_GEMINI_BASE_URL: "{{base_url}}"
+  GEMINI_API_KEY: "{{placeholder}}"

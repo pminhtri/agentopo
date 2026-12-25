@@ -1,0 +1,11 @@
+command: [aider]
+resume: [--restore-chat-history]
+version_command: [aider, --version]
+builder: ghcr.io/astral-sh/uv:bookworm-slim@sha256:22334efe746f1b69217d455049b484d7b8cacfb2d5f42555580b62415a98e0a3
+install: |
+  export UV_PYTHON_PREFERENCE=only-managed UV_PYTHON_INSTALL_DIR="$PREFIX/python" UV_TOOL_DIR="$PREFIX/tools" UV_TOOL_BIN_DIR="$PREFIX/bin"
+  uv tool install --quiet --no-cache --python 3.12 aider-chat@{{version}}
+env:
+  AIDER_CHECK_UPDATE: "false"
+provider: openai
+instructions: ["**/.aider*"]

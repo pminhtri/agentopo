@@ -1,0 +1,91 @@
+version: "3"
+
+# Local settings: copy dev/.env.example to dev/.env.
+dotenv: ["dev/.env"]
+
+vars:
+  TOOL: go tool -modfile=tools/go.mod
+
+tasks:
+  dev:
+    desc: Run development tasks (same as app:watch).
+    cmds:
+      - task: app:watch
+
+  dev:test:
+    desc: Run all tests on Linux with the race detector, inside a container.
+    vars:
+      ENGINE: '{{.CONTAINER_ENGINE | default "podman"}}'
+    cmds:
+      - "{{.ENGINE}} build --quiet --file dev/Containerfile --tag agentopo-dev dev"
+      - >-
+        {{.ENGINE}} run --rm
+        --volume "{{.ROOT_DIR}}:/src:ro"
+        --volume agentopo-dev-mod:/go/pkg/mod
+        --volume agentopo-dev-build:/root/.cache/go-build
+        agentopo-dev {{.CLI_ARGS}}
+
+  build:
+    desc: Build both the agentopo application and sentinel binaries.
+    cmds:
+      - task: app:build
+
+  app:build:
+    desc: Build the agentopo application with sentinel embedded.
+    deps:
+      - sentinel:build
+    cmds:
+      - go build -o bin/agentopo{{exeExt}} ./cmd/agentopo
+
+  app:run:
+    desc: Run the agentopo application.
+    deps:
+      - app:build
+    cmds:
+      - ./bin/agentopo{{exeExt}} {{.CLI_ARGS}}
+
+  app:watch:
+    desc: Watch for changes and rebuild the agentopo application.
+    cmds:
+      - "{{.TOOL}} air"
+
+  release:build:
+    desc: Build agentopo for every supported system into bin/release.
+    deps:
+      - sentinel:build
+    env:
+      CGO_ENABLED: 0
+    cmds:
+      - for: [windows/amd64, linux/amd64, linux/arm64, darwin/arm64, darwin/amd64]
+        cmd: >-
+          GOOS={{dir .ITEM}} GOARCH={{base .ITEM}} go build -trimpath -ldflags="-s -w"
+          -o bin/release/agentopo-{{replace "/" "-" .ITEM}}/agentopo{{if eq (dir .ITEM) "windows"}}.exe{{end}} ./cmd/agentopo
+  sentinel:build:
+    desc: Build the agentopo sentinel for Linux machines, amd64 and arm64, where app:build embeds them.
+    env:
+      GOOS: linux
+      CGO_ENABLED: 0
+    cmds:
+      - for: [amd64, arm64]
+        cmd: GOARCH={{.ITEM}} go build -trimpath -buildvcs=false -ldflags="-s -w" -o internal/linuxenv/dist/sentinel-{{.ITEM}} ./cmd/sentinel
+
+  lint:
+    desc: Run linters on the codebase.
+    cmds:
+      - "{{.TOOL}} golangci-lint run ./..."
+
+  test:
+    desc: Run tests on the codebase.
+    cmds:
+      - go test ./...
+
+  check:
+    desc: Run all checks (lint and test) on the codebase.
+    cmds:
+      - task: lint
+      - task: test
+
+  fmt:
+    desc: Format the codebase.
+    cmds:
+      - "{{.TOOL}} golangci-lint fmt ./..."

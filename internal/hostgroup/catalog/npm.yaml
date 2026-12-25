@@ -1,0 +1,2 @@
+# npm, pnpm, and Yarn. nodejs.org has the headers for packages that compile native code.
+hosts: [registry.npmjs.org, registry.yarnpkg.com, nodejs.org]

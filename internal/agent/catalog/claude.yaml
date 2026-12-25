@@ -1,0 +1,14 @@
+command: [claude]
+resume: [--continue]
+version_command: [claude, --version]
+builder: docker.io/library/node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+install: |
+  npm install --global --no-fund --no-audit --loglevel=error --prefix "$PREFIX" @anthropic-ai/claude-code@{{version}}
+env:
+  DISABLE_AUTOUPDATER: "1"
+provider: anthropic
+hosts: [api.anthropic.com, claude.ai, platform.claude.com]
+settings:
+  - file: .claude/settings.json
+    keep: [model, language, effortLevel, outputStyle]
+instructions: ["**/CLAUDE.md", "**/CLAUDE.local.md", "**/.claude/**", "**/.mcp.json"]

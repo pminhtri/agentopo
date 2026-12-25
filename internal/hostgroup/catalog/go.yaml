@@ -1,0 +1,3 @@
+# Go modules. The proxy redirects some large files, such as other Go versions, to storage.googleapis.com.
+# That host is left out, because anybody can rent storage there.
+hosts: [proxy.golang.org, sum.golang.org]

@@ -1,0 +1,14 @@
+[Unit]
+Description=agentopo sentinel: records gVisor sandbox activity
+Before=docker.service
+
+[Service]
+# Members of the docker group already control Docker, so reading events gives them nothing new.
+ExecStart=/usr/local/lib/agentopo/sentinel serve --control-group docker
+Restart=on-failure
+RuntimeDirectory=agentopo
+RuntimeDirectoryMode=0755
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
