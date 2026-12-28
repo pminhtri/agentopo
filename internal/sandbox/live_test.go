@@ -20,6 +20,7 @@ import (
 	agentruntime "agentopo/internal/runtime"
 	"agentopo/internal/runtime/oci"
 	"agentopo/internal/sandbox"
+	"agentopo/internal/workspace"
 )
 
 const (
@@ -453,6 +454,67 @@ func (l liveEnv) liveDisk(t *testing.T) {
 	}
 }
 
+// checkView follows a real sandbox while its agent changes files.
+func (l liveEnv) checkView(t *testing.T, isolation config.Isolation) {
+	t.Helper()
+	cfg := liveConfig(t, map[string]string{"main.go": "one", "sub/kept.go": "kept", ".env": "SECRET"})
+	cfg.Isolation, cfg.Network.Egress = isolation, config.NetworkEgressNone
+	viewed := make(chan struct{})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	res, err := l.mgr.Run(ctx, sandbox.RunRequest{
+		Config:  cfg,
+		Command: []string{"sh", "-c", "trap 'exit 0' TERM; mkdir .vscode; echo x >.vscode/tasks.json; sleep 6; echo two >main.go; rm -r sub; echo new >made.go; while :; do sleep 1; done"},
+		OnCreated: func(info agentruntime.SandboxInfo) {
+			go func() {
+				defer close(viewed)
+				defer cancel()
+				l.follow(t, info.SessionID)
+			}()
+		},
+	})
+	<-viewed
+	if err != nil || res.CleanupErr != nil {
+		t.Errorf("Run() = %+v, %v", res, err)
+	}
+}
+
+func (l liveEnv) follow(t *testing.T, id string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	var folder string
+	read := func(name string) string {
+		data, _ := os.ReadFile(filepath.Join(folder, filepath.FromSlash(name)))
+		return strings.TrimSpace(string(data))
+	}
+	request := sandbox.ViewRequest{
+		SessionID: id,
+		OnReady: func(dir string, first workspace.ViewUpdate) {
+			folder = dir
+			t.Logf("first view: %+v", first)
+			if read("main.go") != "one" || read("sub/kept.go") != "kept" || read(".env") != "" || read(".vscode/tasks.json") != "" {
+				t.Errorf("the first view is wrong: %+v", first)
+			}
+		},
+		OnUpdate: func(update workspace.ViewUpdate) {
+			t.Logf("update: %+v", update)
+			if read("main.go") == "two" && read("made.go") == "new" && read("sub/kept.go") == "" {
+				cancel()
+			}
+		},
+	}
+	// The sandbox may still be starting.
+	err := l.mgr.View(ctx, request)
+	for errors.Is(err, agentruntime.ErrNotRunning) && ctx.Err() == nil {
+		time.Sleep(200 * time.Millisecond)
+		err = l.mgr.View(ctx, request)
+	}
+	if err != nil || ctx.Err() == nil || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		t.Errorf("the view never showed the agent's changes: %v, %v", err, ctx.Err())
+	}
+}
+
 // escapeScript looks, as root, for anything of the machine around the sandbox.
 const escapeScript = `
 echo "user=$(id -un)"
@@ -497,6 +559,7 @@ func TestLiveSession(t *testing.T) { //nolint:paralleltest // The steps share on
 	t.Run("workspace, changes, and events", l.liveWorkspace)
 	t.Run("image user with sudo", l.liveUser)
 	t.Run("resume", l.liveResume)
+	t.Run("view", func(t *testing.T) { l.checkView(t, config.IsolationGVisor) }) //nolint:paralleltest // See above.
 	if len(l.wrapper) > 0 {
 		// On Linux, the user's own Docker decides whether volumes can be limited.
 		t.Run("disk", l.liveDisk)
@@ -552,6 +615,7 @@ func TestLiveContainer(t *testing.T) {
 	if got, err := os.ReadFile(filepath.Join(res.Changes.Dir, "files", "edit.txt")); err != nil || string(got) != "new\n" {
 		t.Errorf("result = %q, %v", got, err)
 	}
+	l.checkView(t, config.IsolationContainer)
 	l.checkNetwork(t, config.IsolationContainer)
 	named := liveAgents()[0]
 	named.isolation = config.IsolationContainer

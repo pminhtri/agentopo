@@ -200,5 +200,5 @@ func (o *outcome) settle(ctx context.Context, collectErr error) error {
 	if err := o.m.rt.Remove(ctx, o.id, true); err != nil && !errors.Is(err, runtime.ErrNotFound) {
 		return fmt.Errorf("sandbox %s was not removed: %w", o.id, err)
 	}
-	return o.saved.delete()
+	return errors.Join(o.saved.delete(), discardView(o.stateDir, o.id))
 }

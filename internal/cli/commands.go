@@ -46,6 +46,7 @@ func NewRootCmd(version string, deps Dependencies) *cobra.Command {
 		newResumeCmd(&global),
 		newOpenCmd(&global),
 		newEventsCmd(deps),
+		newViewCmd(&global),
 		newDiffCmd(deps),
 		newApplyCmd(deps),
 		newPsCmd(&global),

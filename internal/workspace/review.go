@@ -369,11 +369,16 @@ func unsupported(c Change) string {
 		return "its content was not saved: " + c.NotSaved
 	case c.SavedAs != "":
 		return "this system cannot store the file under its name; its content is in " + RenamedDir + " in the result folder"
-	case runtime.GOOS == "windows" && slices.ContainsFunc(segments, func(s string) bool { return strings.HasSuffix(s, ".") || strings.HasSuffix(s, " ") }):
+	case windowsChangesName(segments):
 		return "Windows ignores the dot or space at the end of the name"
 	default:
 		return ""
 	}
+}
+
+// windowsChangesName reports names that would lead to another file on this computer.
+func windowsChangesName(segments []string) bool {
+	return runtime.GOOS == "windows" && slices.ContainsFunc(segments, func(s string) bool { return strings.HasSuffix(s, ".") || strings.HasSuffix(s, " ") })
 }
 
 // isGitFolder also catches names that some file systems take for .git, because they ignore invisible characters.

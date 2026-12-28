@@ -106,11 +106,12 @@ type Manager struct {
 	lookupEnv    func(string) (string, bool)
 	hostHome     func() (string, error)
 	hostCommand  func(ctx context.Context, command []string) ([]byte, error)
+	viewPause    time.Duration
 }
 
 // NewManager creates a sandbox Manager backed by the given runtime.
 func NewManager(rt Runtime, opts ...Option) *Manager {
-	m := &Manager{rt: rt, lookupEnv: os.LookupEnv, hostHome: os.UserHomeDir, hostCommand: runHostCommand}
+	m := &Manager{rt: rt, lookupEnv: os.LookupEnv, hostHome: os.UserHomeDir, hostCommand: runHostCommand, viewPause: defaultViewPause}
 	for _, opt := range opts {
 		opt(m)
 	}
@@ -301,7 +302,7 @@ func (m *Manager) Remove(ctx context.Context, sessionID string, force bool) erro
 	if err := m.rt.Remove(ctx, id, true); err != nil && !errors.Is(err, runtime.ErrNotFound) {
 		return err
 	}
-	return saved.delete()
+	return errors.Join(saved.delete(), discardView(stateDir, id))
 }
 
 // removeUnreadable cannot tell which backend has the files, so it forgets the session only when this one had them.

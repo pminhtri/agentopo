@@ -68,6 +68,8 @@ type background struct {
 	stateDir string
 	elevated bool
 	starts   int
+	// view replaces rt while a command looks at the running sandbox.
+	view *viewedRuntime
 }
 
 func newBackground(t *testing.T) *background {
@@ -86,6 +88,9 @@ func (b *background) execute(t *testing.T, input string, args ...string) result 
 	)
 	deps := cli.Dependencies{
 		Open: func(_ context.Context, _ sandbox.Backend, _ io.Writer, opts ...sandbox.Option) (*sandbox.Manager, error) {
+			if b.view != nil {
+				return sandbox.NewManager(b.view, append([]sandbox.Option{sandbox.WithStateDir(b.stateDir), sandbox.WithViewPause(0)}, opts...)...), nil
+			}
 			return sandbox.NewManager(b.rt, append([]sandbox.Option{sandbox.WithStateDir(b.stateDir)}, opts...)...), nil
 		},
 		StateDir:   func() (string, error) { return b.stateDir, nil },

@@ -113,6 +113,7 @@ Everything that enters or leaves the sandbox takes one of these paths. There is 
 | :--- | :--- | :--- |
 | Project files | In | A copy, without the files in `fs.deny_read`. No folder of yours is ever *mounted* |
 | Changed files | Out | Collected in a result folder. `agentopo apply` copies them after your review |
+| Files to look at | Out | `agentopo view` keeps a read-only copy up to date while the sandbox runs. Nothing is read back from it |
 | Internet access | Out | Through the session's *egress proxy*, to exactly the hosts in `network.allow_domains` and `network.allow_groups`, or to every public host when the user starts the run with `--allow-all-domains` |
 | Model requests | Out | Through the *key broker*, which adds your API key outside the sandbox |
 | Activity | Out | One way, from gVisor to `sentinel` to a log on your computer |
@@ -276,6 +277,7 @@ Everything is below `~/.agentopo`, readable only by you.
 | :--- | :--- |
 | `audit/<session>/` | The activity log, `events.jsonl` |
 | `results/<session>/` | Changed files, `changes.json`, and previous versions of files that `apply` replaced |
+| `views/<session>/` | Read-only copy of a running sandbox's files, for `agentopo view` |
 | `sessions/<session>/` | What `resume` needs: settings and checksums. Names of providers, never keys |
 | `approvals/` | What you have accepted from each project's `agentopo.yaml` |
 | `connections/<project>/` | SSH keys and port of a project, for `agentopo open` |

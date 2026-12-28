@@ -34,6 +34,7 @@ Running AI coding agents directly on your workstation exposes personal files, `.
 | SSH access for desktop apps and editors (`agentopo open`) | **Active** | Reachable only from this machine, with a key for each project. Tested with OpenSSH clients on Windows and Linux, and with Claude Desktop on Windows |
 | Sandboxes that outlive the terminal (`agentopo open`) | **Active with gVisor** | A background process of the user keeps them open and ends by itself. `run` still needs its terminal |
 | Activity log (`fs.audit`, `agentopo events`) | **Active with gVisor** | Recorded outside the sandbox. The agent is stopped if recording fails. Rename and delete have no path yet |
+| Follow the agent in your editor (`agentopo view`) | **Active** | A read-only copy of all files, updated every few seconds. The editor never connects to the sandbox |
 | Review of changes (`agentopo diff`, `agentopo apply`) | **Active** | Compares with your files as they are now, keeps your own edits, and points out files that could run code |
 | Audit history, Prometheus `/metrics`, Web Portal | **Planned** | Upcoming milestones |
 
@@ -266,6 +267,17 @@ agentopo rm 9f2c41ab                  # Delete the sandbox with its login; saved
 - **A stopped sandbox still holds the login**, and it takes disk space for a copy of the project. `agentopo run --rm` keeps nothing but the changes.
 - Whatever a manipulated agent left in the project or its home directory is still there when you resume. Start a new session when you no longer trust the old one.
 - **If `agentopo` is killed**, for example because the window of a `run` was closed, the sandbox stops within about 15 seconds. `agentopo resume` continues, and `agentopo stop <session-id>` only saves the changes.
+
+### Follow the Agent in Your Editor
+
+```bash
+agentopo view                         # In a second terminal, while the sandbox of this folder runs
+```
+
+- It prints a folder with the whole source code as the agent sees it. Open it in any editor; it follows the agent within a few seconds.
+- **Do not mark the folder as trusted** in your editor, and do not run anything in it: the agent wrote these files.
+- The copy goes one way. Changes that you make there reach neither the sandbox nor your project.
+- `.git`, editor settings, and Windows shortcuts are left out, because opening the folder could start something.
 
 ### Review and Apply Changes
 

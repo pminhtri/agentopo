@@ -4,6 +4,7 @@ A sandbox without any opening would be safe and useless. The agent needs your co
 
 - [Settings of a project](#settings-of-a-project): why it cannot weaken its own sandbox
 - [Files](#files): how the project gets in
+- [Following the agent](#following-the-agent): how you watch it work
 - [Changes](#changes): how the work gets out
 - [Network](#network): what the agent can reach
 - [API keys](#api-keys): how it uses a key that it cannot see
@@ -43,6 +44,24 @@ This concerns allowed hosts, API keys, a plain container, a log that is turned o
 Files that were left out are called *withheld*. By default, these are files that usually hold secrets: `.env`, private keys, `.npmrc`, `.netrc`, cloud credentials, Terraform state, and `.git/config`, which can contain the password of a Git server. The list in your `agentopo.yaml` replaces the default one, so add your own patterns there. A link to a withheld file does not help the agent, because the target is not there either.
 
 A project can set `workspace.host` only to a folder inside itself. Otherwise, a stranger's `agentopo.yaml` could ask for your home directory. Only you can choose another folder, with `--workspace`.
+
+## Following the agent
+
+An editor that connects *to* the sandbox trusts it, and that can be a way out. `agentopo view` turns this around: it copies the files *out*, again and again, into a folder of their own, and the editor only sees that folder.
+
+```mermaid
+flowchart LR
+    box["Sandbox"] -->|"one way, every few seconds"| view["Read-only copy"]
+    view --> editor["Your editor"]
+    view -.->|"no way back"| box
+```
+
+- **It shows everything**, not only what changed. Withheld files are missing, because the sandbox never had them.
+- **Nothing goes back.** The files are read-only, and what you do there reaches neither the sandbox nor your project. `apply` never uses this copy.
+- **Some files are left out** because opening the folder could start something: `.git`, editor settings such as `.vscode`, and Windows shortcuts. Links are left out too. `agentopo` lists what is missing, except `.git`.
+- **Do not mark the folder as trusted.** The agent wrote these files. In VS Code, choose *No, I don't trust the authors*; check that no folder above it, such as your home directory, is already trusted. And do not build or run anything there.
+
+The copy is in `~/.agentopo/views/<id>` until you delete the session with `agentopo rm`.
 
 ## Changes
 

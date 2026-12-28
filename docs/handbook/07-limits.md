@@ -26,7 +26,7 @@ No sandbox is perfect. This chapter lists what `agentopo` does not do, so that y
 | Subscriptions | The key broker works with API keys, not with logins of a subscription |
 | Images | An agent started by its name needs an image based on glibc, such as Debian or Ubuntu, not Alpine |
 | Project copy | Changes that you make on your computer do not reach a running or resumed sandbox |
-| Review | Changes can be reviewed only after the sandbox has stopped |
+| Review | `agentopo view` shows the files of a running sandbox, but `diff` and `apply` work only after it has stopped. Workspaces above 4 GB are too large for `view` |
 | Background process | If it is killed, all its sandboxes stop. Their work is kept |
 
 ## What has not been tested enough
@@ -45,6 +45,6 @@ These would be useful but do not exist, in no particular order:
 - metrics for Prometheus and Grafana,
 - gVisor sandboxes on macOS,
 - desktop apps with their own display inside the sandbox,
-- reviewing changes while a sandbox is running.
+- comparing and applying changes while a sandbox is running.
 
 **Back to:** [Handbook](README.md)

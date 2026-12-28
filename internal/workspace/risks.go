@@ -20,15 +20,42 @@ type risk struct {
 
 type risks []risk
 
-func loadRisks(instructions []string) (risks, error) {
-	var list []struct {
-		Reason string   `yaml:"reason"`
-		Paths  []string `yaml:"paths"`
-	}
+type listedRisk struct {
+	Reason string   `yaml:"reason"`
+	Paths  []string `yaml:"paths"`
+	// OnOpen means that looking at the folder may be enough, so a view leaves these files out.
+	OnOpen bool `yaml:"on_open"`
+}
+
+func listedRisks() ([]listedRisk, error) {
+	var list []listedRisk
 	dec := yaml.NewDecoder(bytes.NewReader(riskList))
 	dec.KnownFields(true)
 	if err := dec.Decode(&list); err != nil {
 		return nil, fmt.Errorf("read list of risky files: %w", err)
+	}
+	return list, nil
+}
+
+// unsafeToOpen matches files that can start something as soon as a program shows the folder around them.
+func unsafeToOpen() (pathrule.Rules, error) {
+	list, err := listedRisks()
+	if err != nil {
+		return pathrule.Rules{}, err
+	}
+	var paths []string
+	for _, entry := range list {
+		if entry.OnOpen {
+			paths = append(paths, entry.Paths...)
+		}
+	}
+	return pathrule.Compile(paths)
+}
+
+func loadRisks(instructions []string) (risks, error) {
+	list, err := listedRisks()
+	if err != nil {
+		return nil, err
 	}
 	obeyed, err := pathrule.Compile(instructions)
 	if err != nil {

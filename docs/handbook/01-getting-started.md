@@ -79,6 +79,16 @@ To run something else, put it after `--`:
 agentopo run -- bash
 ```
 
+## Follow the agent in your editor
+
+While a sandbox is running, open a second terminal in the same project:
+
+```bash
+agentopo view
+```
+
+It prints a folder. Open that folder in your editor, for example with `code "<folder>"`. It shows the whole source code as the agent sees it, and follows every change within a few seconds. When the editor asks whether you trust the authors, answer **no**: you can still read and search everything. See [Following the agent](04-boundaries.md#following-the-agent).
+
 ## Look at the result
 
 Your project has not changed yet. The agent worked on a copy, and its changes are waiting for you:
