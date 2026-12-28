@@ -485,6 +485,19 @@ func TestRunStopsAgentWhenMonitoringIsLost(t *testing.T) {
 	}
 }
 
+// The stream of a short session can end before agentopo has noticed that it began.
+func TestStreamMayEndAtOnce(t *testing.T) {
+	t.Parallel()
+
+	for _, cause := range []error{nil, errors.New("connection reset")} {
+		for range 50 {
+			if err := sandbox.AwaitEndedStream(t.Context(), cause); err != nil {
+				t.Fatalf("after a stream that ended with %v: %v", cause, err)
+			}
+		}
+	}
+}
+
 func TestRunSurvivesShortInterruption(t *testing.T) {
 	t.Parallel()
 

@@ -51,15 +51,26 @@ func resolve(path string) (string, error) {
 	for range maxLinks {
 		next, found := followFirstLink(path)
 		if !found {
-			// This also turns short Windows names into long ones. A path that does not exist stays as it is.
-			if normal, err := filepath.EvalSymlinks(path); err == nil {
-				path = normal
-			}
-			return path, nil
+			return normalize(path), nil
 		}
 		path = next
 	}
 	return "", fmt.Errorf("%q has too many links", path)
+}
+
+// normalize turns short Windows names into long ones. Of a path that does not exist, it still does so for the part that does.
+func normalize(path string) string {
+	existing, rest := path, ""
+	for {
+		if normal, err := filepath.EvalSymlinks(existing); err == nil {
+			return filepath.Join(normal, rest)
+		}
+		parent := filepath.Dir(existing)
+		if parent == existing {
+			return path
+		}
+		existing, rest = parent, filepath.Join(filepath.Base(existing), rest)
+	}
 }
 
 func followFirstLink(path string) (string, bool) {

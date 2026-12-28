@@ -64,7 +64,14 @@ func (r *recorder) awaitReady(ctx context.Context) error {
 	case <-r.ready:
 		return nil
 	case err := <-r.done:
-		return fmt.Errorf("start monitoring: %w", err)
+		select {
+		case <-r.ready:
+			// Both happened at once. Whoever guards the sandbox decides what the end of the stream means.
+			r.done <- err
+			return nil
+		default:
+			return fmt.Errorf("start monitoring: %w", err)
+		}
 	case <-timeout.C:
 		return fmt.Errorf("start monitoring: %w", errNoAnswer)
 	case <-ctx.Done():

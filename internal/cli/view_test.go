@@ -30,7 +30,7 @@ func (v *viewedRuntime) CopyOut(ctx context.Context, id string, w io.Writer) err
 	return v.openRuntime.CopyOut(ctx, id, w)
 }
 
-func TestViewShowsTheRunningSandbox(t *testing.T) {
+func TestView(t *testing.T) {
 	b := newBackground(t)
 	if res := b.execute(t, "", "view"); res.err == nil || !strings.Contains(res.err.Error(), "agentopo diff") {
 		t.Errorf("view without a sandbox = %v, want a hint", res.err)

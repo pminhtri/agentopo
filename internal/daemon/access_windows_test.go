@@ -36,7 +36,12 @@ func TestPrivateSocket(t *testing.T) {
 		}
 		for _, entry := range entries {
 			who := strings.TrimSuffix(entry[strings.LastIndex(entry, ";")+1:], ")")
-			if who != "SY" && who != "BA" && who != user.User.Sid.String() {
+			// Windows has short names for some users, such as LA for the built-in administrator.
+			sid, err := windows.StringToSid(who)
+			if err != nil {
+				t.Fatalf("read %q: %v", who, err)
+			}
+			if who != "SY" && who != "BA" && !sid.Equals(user.User.Sid) {
 				t.Errorf("%s: %s may use it", path, who)
 			}
 		}
