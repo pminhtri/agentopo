@@ -65,7 +65,7 @@ func TestDiff(t *testing.T) {
 	t.Parallel()
 
 	stateDir, dir := finishSession(t,
-		map[string]string{"main.go": "one\r\ntwo\r\n", "edited.txt": "old\n", ".env": "TOKEN=private"},
+		map[string]string{"main.go": "one\r\ntwo\r\n", "edited.txt": "old\n", ".env": "TOKEN=kept-on-the-host"},
 		map[string]string{
 			"main.go": "one\r\n2\u202e\x1b[2J\r\n", "edited.txt": "agent\n", ".env": "TOKEN=other", "image.bin": "\x00\x01",
 			"build.sh": "make", "CLAUDE.md": "obey", "\x1b[2Jname": "x",
@@ -84,7 +84,7 @@ func TestDiff(t *testing.T) {
 			t.Errorf("%q is missing in:\n%s", want, res.stdout)
 		}
 	}
-	for _, unwanted := range []string{"\x1b", "\u202e", "private"} {
+	for _, unwanted := range []string{"\x1b", "\u202e", "kept-on-the-host"} {
 		if strings.Contains(res.stdout, unwanted) {
 			t.Errorf("the output contains %q", unwanted)
 		}
