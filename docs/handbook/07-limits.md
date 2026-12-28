@@ -10,6 +10,7 @@ No sandbox is perfect. This chapter lists what `agentopo` does not do, so that y
 - **Applied changes run on your computer.** `agentopo` marks risky files, but it cannot recognize every bad line of code. Reading is up to you.
 - **What the agent may see, it may use.** That includes a login that you enter in the sandbox, and a secret in a file that no `fs.deny_read` pattern matches.
 - **A brokered key can still cost money.** The agent cannot see it, but it can use the model.
+- **What the agent prints reaches your terminal unchanged.** Control characters can change what you see there, or in some terminals the clipboard. Check a command before you paste it.
 - **Software has flaws.** A flaw in gVisor, WSL 2, or the virtual machine below it could let an agent out.
 
 ## What is limited today
@@ -18,7 +19,8 @@ No sandbox is perfect. This chapter lists what `agentopo` does not do, so that y
 | :--- | :--- |
 | macOS | Only plain containers: shared kernel, no record of file activity |
 | Speed | Work with many small files is considerably slower |
-| Disk | An agent can fill the disk of the Linux environment |
+| Disk | On Linux, and in plain containers, an agent can fill the disk. See [Resource limits](03-isolation.md#resource-limits) |
+| Settings | `agentopo` asks before a project weakens its sandbox, but it cannot tell whether a host is trustworthy |
 | Internet | HTTPS on port 443 only. Tools must respect the `HTTPS_PROXY` variable |
 | Log | Renamed and deleted files appear without their path |
 | Subscriptions | The key broker works with API keys, not with logins of a subscription |
@@ -42,7 +44,6 @@ These would be useful but do not exist, in no particular order:
 - a graphical interface,
 - metrics for Prometheus and Grafana,
 - gVisor sandboxes on macOS,
-- a limit for disk space,
 - desktop apps with their own display inside the sandbox,
 - reviewing changes while a sandbox is running.
 

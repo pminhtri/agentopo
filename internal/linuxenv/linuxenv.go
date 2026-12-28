@@ -104,8 +104,10 @@ func WithRoot(dir string) Option {
 type base struct {
 	progress io.Writer
 	runner   Runner
-	distro   string
-	root     string
+	// free returns the space that is left on the disk of a folder.
+	free   func(dir string) (uint64, error)
+	distro string
+	root   string
 
 	dir      string
 	fetch    fetcher
@@ -122,6 +124,7 @@ func newBase(stateDir string, opts []Option) (base, error) {
 	b := base{
 		progress: io.Discard,
 		runner:   execRunner{},
+		free:     freeSpace,
 		distro:   DistroName,
 		root:     "/",
 		dir:      dir,

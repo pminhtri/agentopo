@@ -31,6 +31,8 @@ type fakeEngine struct {
 	passwd string
 	// volumes answers a look at a session's files.
 	volumes string
+	// extra is added to what the engine reports about the container.
+	extra string
 }
 
 func (f fakeEngine) runner() *fakeRunner {
@@ -60,7 +62,7 @@ func (f fakeEngine) runner() *fakeRunner {
 			if f.inspectErr != nil {
 				return nil, f.inspectErr
 			}
-			return []byte(`[{"Name":"/agentopo-4f8c2a1b","Config":{"Labels":{"agentopo.managed":"true"}},"HostConfig":` + f.limits + `}]`), nil
+			return []byte(`[{"Name":"/agentopo-4f8c2a1b","Config":{"Labels":{"agentopo.managed":"true"}},"HostConfig":` + f.limits + f.extra + `}]`), nil
 		default:
 			return nil, nil
 		}
@@ -124,7 +126,7 @@ func TestCreateIsolatesNetworkAndLimitsResources(t *testing.T) {
 		{
 			name: "docker", newEngine: oci.NewDocker, network: dockerIsolated,
 			wantNetwork: "--opt com.docker.network.bridge.gateway_mode_ipv4=isolated",
-			wantSandbox: "--security-opt no-new-privileges:true", notWant: "--runtime",
+			wantSandbox: "--security-opt no-new-privileges:true --cap-drop NET_RAW", notWant: "--runtime",
 		},
 		{
 			name: "gvisor", network: dockerIsolated, wantNetwork: "--internal",
@@ -162,7 +164,7 @@ func TestCreateIsolatesNetworkAndLimitsResources(t *testing.T) {
 			container := findCommand(t, runner.commands(), "container create")
 			for _, want := range []string{
 				"--network agentopo-4f8c2a1b", "--cpus 2", "--memory 4g", "--memory-swap 4g", "--pids-limit 256",
-				"--volume agentopo-4f8c2a1b:/workspace:nocopy", "--tty", "--env LOG_LEVEL=debug", "ubuntu:24.04 bash -l", tc.wantSandbox,
+				"--volume agentopo-4f8c2a1b:/workspace:nocopy", "--tty", "--env LOG_LEVEL=debug", "--env HTTP_PROXY= ", "--env no_proxy= ", "--log-driver none", "ubuntu:24.04 bash -l", tc.wantSandbox,
 			} {
 				if !strings.Contains(container, want) {
 					t.Errorf("create args missing %q in:\n%s", want, container)
@@ -184,6 +186,7 @@ func TestCreateIsolatesNetworkAndLimitsResources(t *testing.T) {
 func TestCreateFailsClosedAndCleansUp(t *testing.T) {
 	t.Parallel()
 
+	added := func(settings string) string { return strings.TrimSuffix(limitsApplied, "}") + "," + settings + "}" }
 	limits := func(memory, swap, cpus, pids string) string {
 		return `{"Memory":` + memory + `,"MemorySwap":` + swap + `,"NanoCpus":` + cpus + `,"PidsLimit":` + pids + `}`
 	}
@@ -207,6 +210,19 @@ func TestCreateFailsClosedAndCleansUp(t *testing.T) {
 		{name: "memory unlimited", engine: fakeEngine{network: dockerIsolated, limits: limits("0", "0", "1", "256")}, wantErr: "memory is unlimited", wantContainer: true},
 		{name: "cpu unlimited", engine: fakeEngine{network: dockerIsolated, limits: limits("1", "1", "0", "256")}, wantErr: "CPU is unlimited", wantContainer: true},
 		{name: "pids unlimited", engine: fakeEngine{network: dockerIsolated, limits: limits("1", "1", "1", "null")}, wantErr: "process count", wantContainer: true},
+		{name: "privileged", engine: fakeEngine{network: dockerIsolated, limits: added(`"Privileged":true`)}, wantErr: "privileged", wantContainer: true},
+		{name: "extra capability", engine: fakeEngine{network: dockerIsolated, limits: added(`"CapAdd":["CAP_SYS_ADMIN"]`)}, wantErr: "extra capabilities", wantContainer: true},
+		{name: "host device", engine: fakeEngine{network: dockerIsolated, limits: added(`"Devices":[{"PathOnHost":"/dev/sda"}]`)}, wantErr: "devices of the host", wantContainer: true},
+		{name: "host processes", engine: fakeEngine{network: dockerIsolated, limits: added(`"PidMode":"host"`)}, wantErr: "shares a namespace", wantContainer: true},
+		{name: "another container", engine: fakeEngine{network: dockerIsolated, limits: added(`"IpcMode":"container:abc"`)}, wantErr: "shares a namespace", wantContainer: true},
+		{
+			name: "host folder", wantErr: `"/home/user" is mounted at "/mnt"`, wantContainer: true,
+			engine: fakeEngine{network: dockerIsolated, limits: limitsApplied, extra: `,"Mounts":[{"Type":"volume"},{"Type":"bind","Source":"/home/user","Destination":"/mnt"}]`},
+		},
+		{
+			name: "second network", wantErr: `also connected to the network "bridge"`, wantContainer: true,
+			engine: fakeEngine{network: dockerIsolated, limits: limitsApplied, extra: `,"NetworkSettings":{"Networks":{"agentopo-4f8c2a1b":{},"bridge":{}}}`},
+		},
 		{name: "limits unknown", engine: fakeEngine{network: dockerIsolated, inspectErr: errors.New("daemon down")}, wantErr: "daemon down", wantContainer: true},
 	}
 
@@ -370,5 +386,20 @@ func TestRemoveKeepsNetworkOnAmbiguousFailure(t *testing.T) {
 	}
 	if got := len(runner.calls); got != 1 {
 		t.Errorf("Remove() ran %d commands after an ambiguous failure, want only the inspect", got)
+	}
+}
+
+func TestCreateKeepsOwnProxySettings(t *testing.T) {
+	t.Parallel()
+
+	runner := fakeEngine{network: dockerIsolated, limits: limitsApplied}.runner()
+	spec := testSpec()
+	spec.Env = map[string]string{"HTTPS_PROXY": "http://172.18.0.2:3128"}
+	if _, err := oci.NewDocker(oci.WithRunner(runner)).Create(t.Context(), spec); err != nil {
+		t.Fatalf("Create() error: %v", err)
+	}
+	container := findCommand(t, runner.commands(), "container create")
+	if !strings.Contains(container, "--env HTTPS_PROXY=http://172.18.0.2:3128 ") || strings.Count(container, "--env HTTPS_PROXY=") != 1 {
+		t.Errorf("the session's own proxy is missing:\n%s", container)
 	}
 }

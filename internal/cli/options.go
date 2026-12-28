@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 
+	"github.com/spf13/cobra"
+
 	"agentopo/internal/config"
 	"agentopo/internal/linuxenv"
 	"agentopo/internal/sandbox"
@@ -44,7 +46,8 @@ func (g *globalOptions) selectBackend(configured func() (config.Config, error)) 
 
 // loadConfig reads the configuration of a new sandbox and applies the overrides to it.
 // Only the user may choose a workspace outside the current folder, with the given override.
-func (g *globalOptions) loadConfig(path, workspaceDir string) (config.Config, sandbox.Backend, error) {
+// Before it returns, the user has agreed to whatever weakens the sandbox.
+func (g *globalOptions) loadConfig(cmd *cobra.Command, path, workspaceDir string, trust bool) (config.Config, sandbox.Backend, error) {
 	cfg, err := config.LoadFile(path)
 	if err != nil {
 		return config.Config{}, sandbox.Backend{}, err
@@ -59,7 +62,7 @@ func (g *globalOptions) loadConfig(path, workspaceDir string) (config.Config, sa
 		return config.Config{}, sandbox.Backend{}, err
 	}
 	cfg.Isolation, cfg.Runtime = backend.Isolation, backend.Runtime
-	return cfg, backend, nil
+	return cfg, backend, g.approveConfig(cmd, path, cfg, trust)
 }
 
 // openManagerOf connects to the backend that has the session, wherever the user is now.

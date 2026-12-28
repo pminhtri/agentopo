@@ -46,7 +46,7 @@ flowchart LR
 ```
 
 - The **Sentry** plays the kernel for the agent. It also reports what happens to [sentinel](glossary.md#sentinel), which is the basis of the [activity log](05-activity-log.md).
-- The **Gofer** is the only part that opens files outside.
+- The **Gofer** prepares the files of the sandbox and hands them to the Sentry. The Sentry then works with these files directly, which is much faster, but it cannot open any others.
 
 The price is speed. Each system call takes a longer way. Computing is not affected, but work with many files is: builds and package installations take roughly twice as long as in a plain container.
 
@@ -59,10 +59,23 @@ An agent can also do harm by using everything up. [Cgroups](glossary.md#cgroup),
 | `resources.cpus` | Computing time | 2 processors |
 | `resources.memory` | Memory, including swap | 4 GB |
 | `resources.pids_limit` | Number of processes and threads | 1024 |
+| `resources.disk` | The project copy and the agent's home directory, each | 20 GB |
 
 The last one looks high because gVisor needs about two threads for each process of the agent. When a gVisor sandbox reaches it, the whole sandbox ends, not just one program.
 
-**Limits are checked, not assumed.** Container engines can ignore a limit and only print a warning. `agentopo` reads all limits back after it created the container, and refuses to start the agent when one is missing.
+**Disk space** needs more than cgroups, and the file system has to help:
+
+| Where | Project copy and home directory | Everything else in the sandbox |
+| :--- | :--- | :--- |
+| gVisor on Windows | `resources.disk` | 20 GB |
+| gVisor on Linux | `resources.disk` if Docker stores its files on XFS with project quotas, otherwise unlimited | 20 GB |
+| Plain container | The same with Docker, unlimited with Podman | Unlimited |
+
+Three places have no limit of their own: `/etc/hosts`, `/etc/resolv.conf`, and folders that an image declares as a `VOLUME`. So on Linux, an agent that wants to can still fill the disk.
+
+On Windows, it cannot. All images and sandboxes together, including these places, can never take more than a fixed part of your disk: half of what was free when you ran `agentopo setup`, and at most 100 GB.
+
+**Limits are checked, not assumed.** Container engines can ignore a limit and only print a warning. `agentopo` reads the limits for CPU, memory, and processes back after it created the container, and refuses to start the agent when one is missing. It also refuses when the engine added something that nobody asked for, such as a folder of your computer or a second network.
 
 ## The Linux environment on Windows
 
@@ -72,6 +85,7 @@ gVisor needs Linux. On Windows, `agentopo setup` creates a [WSL 2](glossary.md#w
 | :--- | :--- |
 | WSL normally shows Windows drives in every distro | Turned off in this one, as well as starting Windows programs |
 | All distros share one network | The container engine gets a network of its own |
+| A sandbox could fill your drive | The container engine stores everything in one file system with a fixed maximum size |
 | Windows stops a distro that seems idle | `agentopo` keeps it awake while a sandbox runs |
 | The distro is **not** a security boundary: root in it could mount the Windows drives | The agent is never in the distro itself, only in gVisor inside it |
 

@@ -23,6 +23,8 @@ const (
 	DefaultFilename = "agentopo.yaml"
 	// CurrentVersion is the supported schema version.
 	CurrentVersion = "v1alpha1"
+	// DefaultDisk also applies to sessions that were saved without a limit.
+	DefaultDisk = "20g"
 	// WorkbenchImage stands for the image that agentopo builds itself, with common tools and an SSH server.
 	WorkbenchImage = "agentopo-workbench"
 
@@ -86,6 +88,8 @@ type ResourcesConfig struct {
 	CPUs      float64 `yaml:"cpus"`
 	Memory    string  `yaml:"memory"`
 	PIDsLimit int64   `yaml:"pids_limit"`
+	// Disk limits the project copy and the home directory, each on its own. Not every engine can enforce it.
+	Disk string `yaml:"disk"`
 }
 
 // FSConfig defines file activity recording and the files that never enter a sandbox.
@@ -105,8 +109,8 @@ type NetworkConfig struct {
 }
 
 var (
-	// Zero is rejected because container engines treat it as unlimited memory.
-	memoryPattern        = regexp.MustCompile(`(?i)^0*[1-9]\d*(b|k|kb|m|mb|g|gb)?$`)
+	// Zero is rejected because container engines treat it as unlimited.
+	sizePattern          = regexp.MustCompile(`(?i)^0*[1-9]\d*(b|k|kb|m|mb|g|gb)?$`)
 	envKeyPattern        = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	catalogNamePattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 	containerPathPattern = regexp.MustCompile(`^(/[A-Za-z0-9._-]+)+$`)
@@ -127,15 +131,19 @@ func Default() Config {
 			Memory: "4g",
 			// gVisor needs about two host threads per process, and the sandbox dies at the limit.
 			PIDsLimit: 1024,
+			Disk:      DefaultDisk,
 		},
 		FS: FSConfig{
 			Audit: true,
 			DenyRead: []string{
-				"**/.env",
-				"**/.env.*",
-				"**/*.pem",
-				"**/*.key",
-				"**/.git/config",
+				"**/.env", "**/.env.*",
+				"**/*.pem", "**/*.key", "**/*.p12", "**/*.pfx", "**/*.ppk", "**/*.jks", "**/*.keystore", "**/*.kdbx",
+				"**/id_rsa", "**/id_ecdsa", "**/id_ed25519", "**/.ssh/**",
+				// Git keeps the addresses of its servers here, which can contain a password.
+				"**/.git/config", "**/.git/config.worktree", "**/.git/modules/**/config", "**/.git-credentials",
+				"**/.netrc", "**/_netrc", "**/.npmrc", "**/.pypirc",
+				"**/.aws/credentials", "**/.docker/config.json", "**/.kube/config", "**/credentials.json",
+				"**/*.tfstate", "**/*.tfstate.*", "**/*.tfvars",
 			},
 		},
 		Network: NetworkConfig{
@@ -322,8 +330,11 @@ func (r ResourcesConfig) validate() error {
 	if math.IsNaN(r.CPUs) || math.IsInf(r.CPUs, 0) || r.CPUs < minCPUs {
 		return fmt.Errorf("resources.cpus must be a finite number >= %v, got %v", minCPUs, r.CPUs)
 	}
-	if !memoryPattern.MatchString(strings.TrimSpace(r.Memory)) {
+	if !sizePattern.MatchString(strings.TrimSpace(r.Memory)) {
 		return fmt.Errorf("invalid resources.memory %q (must be > 0, examples: 512m, 4g)", r.Memory)
+	}
+	if r.Disk != "" && !sizePattern.MatchString(r.Disk) {
+		return fmt.Errorf("invalid resources.disk %q (must be > 0, examples: 500m, 20g)", r.Disk)
 	}
 	if r.PIDsLimit <= 0 {
 		return fmt.Errorf("resources.pids_limit must be > 0, got %d", r.PIDsLimit)

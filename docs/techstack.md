@@ -74,7 +74,7 @@ Exact versions are in the code, so this page cannot become outdated: [`go.mod`](
 
 **What it is:** the part of Windows that runs Linux in a lightweight virtual machine.
 
-**Why:** gVisor needs Linux, and WSL 2 is available on every current Windows edition, including Home. `agentopo setup` creates its own *distro*, so your other distros and Docker Desktop are not affected. The distro has a separate network through `slirp4netns`, because all distros otherwise share one.
+**Why:** gVisor needs Linux, and WSL 2 is available on every current Windows edition, including Home. `agentopo setup` creates its own *distro*, so your other distros and Docker Desktop are not affected. The distro has a separate network through `slirp4netns`, because all distros otherwise share one. Docker's files are on an XFS file system in a single file: its size limits all sandboxes together, and XFS can also limit each volume.
 
 ### Monitoring with gVisor
 

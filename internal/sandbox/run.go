@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"time"
 
 	"agentopo/internal/config"
@@ -266,6 +267,9 @@ func (s *session) copyIn(ctx context.Context) error {
 	copyErr := s.m.rt.CopyIn(ctx, s.id, s.owner, in)
 	_ = in.CloseWithError(errors.New("the engine stopped reading"))
 	taken := <-done
+	if copyErr != nil && strings.Contains(copyErr.Error(), "no space left on device") {
+		copyErr = fmt.Errorf("%w; is the project larger than resources.disk (%s)?", copyErr, s.spec().Disk)
+	}
 	if copyErr != nil || taken.err != nil {
 		return errors.Join(taken.err, copyErr)
 	}

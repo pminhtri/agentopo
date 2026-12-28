@@ -55,7 +55,9 @@ type SandboxSpec struct {
 	CPUs               float64
 	Memory             string
 	PIDsLimit          int64
-	NetworkEgress      config.NetworkEgress
+	// Disk limits each volume, on engines that can do so.
+	Disk          string
+	NetworkEgress config.NetworkEgress
 	// Resume uses the files that an earlier sandbox of this session left behind, and never creates empty ones.
 	Resume bool
 	// Home is the home directory that those files include, or "" when the image has none worth keeping.

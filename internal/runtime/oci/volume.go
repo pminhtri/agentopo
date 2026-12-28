@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -63,11 +64,21 @@ func (e *Engine) checkVolumes(ctx context.Context, spec runtime.SandboxSpec) err
 }
 
 // createVolume holds files of a sandbox, so no host folder is ever mounted.
-func (e *Engine) createVolume(ctx context.Context, sessionID, name string) error {
-	_, err := e.runner.RunOutput(ctx, "volume", "create",
-		"--label", LabelManaged+"=true",
-		"--label", LabelSessionID+"="+sessionID,
-		name)
+func (e *Engine) createVolume(ctx context.Context, spec runtime.SandboxSpec, name string) error {
+	args := []string{
+		"volume", "create",
+		"--label", LabelManaged + "=true",
+		"--label", LabelSessionID + "=" + spec.SessionID,
+	}
+	limited := args
+	if e.dialect.VolumeSize != "" && spec.Disk != "" {
+		limited = slices.Concat(args, []string{"--opt", e.dialect.VolumeSize + "=" + spec.Disk})
+	}
+	_, err := e.runner.RunOutput(ctx, append(limited, name)...)
+	// Most Linux machines keep Docker's files on a file system that cannot do this.
+	if err != nil && !e.requireDiskLimit && strings.Contains(err.Error(), "no quota support") {
+		_, err = e.runner.RunOutput(ctx, append(args, name)...)
+	}
 	if err != nil {
 		return fmt.Errorf("create volume %q: %w", name, err)
 	}

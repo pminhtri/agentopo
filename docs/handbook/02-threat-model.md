@@ -64,8 +64,8 @@ Rarely the agent itself, usually somebody who gets text or code in front of it:
 | Attacks your network | There is no route, and the proxy refuses private addresses | |
 | Breaks out through the kernel | gVisor stands between the agent and the real kernel | A flaw in gVisor itself |
 | Works unseen, or changes the log | Recording happens outside. Without it, the sandbox is stopped | It can make some paths in the log wrong. See [How far to trust it](05-activity-log.md#how-far-to-trust-it) |
-| Uses up the computer | Limits for CPU, memory, and processes | There is no limit for disk space |
-| A project weakens its own sandbox | It cannot name folders outside itself, define agents, or decide where a key goes | It can allow more hosts. **Read `agentopo.yaml` of a project that you do not know** |
+| Uses up the computer | Limits for CPU, memory, processes, and disk space | On Linux, an agent can still fill the disk. See [Resource limits](03-isolation.md#resource-limits) |
+| A project weakens its own sandbox | It cannot name folders outside itself, define agents, or decide where a key goes | Its `agentopo.yaml` can ask for more hosts, fewer withheld files, a plain container, or no log. `agentopo` shows this and [waits for your consent](04-boundaries.md#settings-of-a-project), so **read before you agree** |
 
 [Chapter 7](07-limits.md) explains the limits in more detail.
 

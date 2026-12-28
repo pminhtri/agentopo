@@ -98,11 +98,19 @@ func TestLiveWSL(t *testing.T) {
 		}
 		return nil
 	})
+	if out, err := exec.CommandContext(t.Context(), "wsl.exe", "--distribution", testDistro, "--cd", "/", "--exec", "stat", "--format", "%s", "/var/lib/agentopo/engine.xfs").Output(); err != nil || len(strings.TrimSpace(string(out))) < len("10737418240") {
+		t.Errorf("the engine has no disk of its own: %q, %v", out, err)
+	}
 	docker("container", "create", "--name", "kept", "--label", "agentopo.managed=true", "docker.io/library/alpine:3.22", "true")
 	if err := env.Remove(t.Context(), false); !errors.Is(err, linuxenv.ErrInUse) {
 		t.Errorf("Remove() with a sandbox = %v, want ErrInUse", err)
 	}
 	docker("container", "rm", "kept")
+	docker("volume", "create", "--label", "agentopo.managed=true", "--label", "agentopo.session_id=4f8c2a1b", "kept")
+	if err := env.Remove(t.Context(), false); !errors.Is(err, linuxenv.ErrInUse) {
+		t.Errorf("Remove() with the files of a stopped sandbox = %v, want ErrInUse", err)
+	}
+	docker("volume", "rm", "kept")
 
 	step("remove", func() error { return env.Remove(t.Context(), false) })
 	if err := env.Check(t.Context()); !errors.Is(err, linuxenv.ErrNotInstalled) {

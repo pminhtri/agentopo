@@ -45,6 +45,9 @@ if ! alive engine /usr/bin/dockerd || ! alive uplink /usr/bin/slirp4netns || ! d
   stop engine /usr/bin/dockerd
   rm -f /run/docker.pid
 
+  # Never start on the distro's own file system, which has no limits.
+  mountpoint -q /var/lib/docker || mount -o loop,discard,pquota /var/lib/agentopo/engine.xfs /var/lib/docker
+
   # Docker silently drops the swap limit unless its own cgroup has the memory controller.
   echo '+cpuset +cpu +io +memory +pids' >/sys/fs/cgroup/cgroup.subtree_control
   mkdir -p /sys/fs/cgroup/engine

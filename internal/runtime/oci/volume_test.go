@@ -169,3 +169,45 @@ func TestCopyOutUsesWhatTheClientSupports(t *testing.T) {
 		}
 	}
 }
+
+func TestVolumesAreLimited(t *testing.T) {
+	t.Parallel()
+
+	noQuota := errors.New("Error response from daemon: create agentopo-4f8c2a1b: quota size requested but no quota support")
+	for name, tc := range map[string]struct {
+		opts      []oci.Option
+		createErr error
+		wantPlain bool
+		wantErr   bool
+	}{
+		"limited":                  {},
+		"not possible here":        {createErr: noQuota, wantPlain: true},
+		"required but missing":     {createErr: noQuota, opts: []oci.Option{oci.WithDiskLimit(true)}, wantErr: true},
+		"failed for other reasons": {createErr: errors.New("daemon down"), wantErr: true},
+	} {
+		runner := fakeEngine{network: dockerIsolated, limits: limitsApplied}.runner()
+		answer := runner.onOutput
+		runner.onOutput = func(args []string) ([]byte, error) {
+			if args[0] == "volume" && args[1] == "create" && slices.Contains(args, "size=5g") {
+				return nil, tc.createErr
+			}
+			return answer(args)
+		}
+		spec := testSpec()
+		spec.Disk = "5g"
+		_, err := oci.NewDocker(append(tc.opts, oci.WithRunner(runner))...).Create(t.Context(), spec)
+		if (err != nil) != tc.wantErr {
+			t.Errorf("%s: Create() error = %v, want an error: %t", name, err, tc.wantErr)
+		}
+		commands := runner.commands()
+		if first := findCommand(t, commands, "volume create"); !strings.Contains(first, "--opt size=5g") {
+			t.Errorf("%s: the first attempt has no limit: %s", name, first)
+		}
+		plain := slices.ContainsFunc(commands, func(c string) bool {
+			return strings.HasPrefix(c, "volume create") && !strings.Contains(c, "size=")
+		})
+		if plain != tc.wantPlain {
+			t.Errorf("%s: volume without a limit = %t, want %t", name, plain, tc.wantPlain)
+		}
+	}
+}

@@ -120,7 +120,14 @@ func executeIn(t *testing.T, stateDir string, rt *fakeRuntime, args ...string) r
 	return executeWithInput(t, "", stateDir, rt, args...)
 }
 
+// executeWithInput plays a user who has already agreed to the configuration file.
 func executeWithInput(t *testing.T, input, stateDir string, rt *fakeRuntime, args ...string) result {
+	t.Helper()
+	agree(t, stateDir)
+	return executeAsIs(t, input, stateDir, rt, args...)
+}
+
+func executeAsIs(t *testing.T, input, stateDir string, rt *fakeRuntime, args ...string) result {
 	t.Helper()
 
 	var (

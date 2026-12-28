@@ -23,9 +23,10 @@ Running AI coding agents directly on your workstation exposes personal files, `.
 | Plain containers (`isolation: container`) | **Active** | Docker or Podman. Shares the host kernel and is not monitored |
 | Sandbox lifecycle CLI (`init`, `run`, `ps`, `stats`, `stop`, `rm`) | **Active** | Interactive TTY, exit-code forwarding, cancellation-safe cleanup |
 | Continue a session (`agentopo resume`) | **Active** | Keeps the project files, the login, and the conversation. A sandbox whose `agentopo` process was killed stops by itself, and its work can be saved |
-| Resource quotas & container hardening | **Active** | `--cpus`, `--memory`, `--memory-swap`, `--pids-limit`, `agentopo.managed=true` ownership check; `no-new-privileges:true` for plain containers. Refuses to run if the engine drops a limit |
+| Resource quotas & container hardening | **Active** | `--cpus`, `--memory`, `--memory-swap`, `--pids-limit`, disk space where the file system supports it, `agentopo.managed=true` ownership check; `no-new-privileges:true` for plain containers. Refuses to run if the engine drops a limit or adds a host folder, device, or network |
 | Workspace copy | **Active** | The agent never gets your real folder. Changes are collected in `~/.agentopo/results/<id>` |
 | Network isolation (`none`, per-session `--internal` network) | **Active** | Blocks the internet, other sandboxes, and the engine's machine. Needs an engine that supports networks without a gateway (tested with Docker 29 and Podman 6.2) |
+| Consent for weaker settings | **Active** | `agentopo.yaml` can make its sandbox stricter, but `agentopo` asks you before the file weakens it. Scripts need `--trust-config` |
 | Hidden files (`fs.deny_read`) | **Active** | Matching files never enter the sandbox |
 | Egress domain proxy (`network.allow_domains`, `network.allow_groups`) | **Active** | HTTPS on port 443 to exact names or ready-made groups such as `npm`. Every connection is recorded. Only you can open every host, for one run |
 | Agents by name (`agentopo run claude`) | **Active** | Installs Claude Code, Codex, Gemini CLI, or aider in the sandbox's image. Others can be added without code changes |
@@ -173,6 +174,7 @@ network:
 - `.git/config` stays on the host by default, so the sandbox knows no Git remotes.
 - **An editor can be a way out of the sandbox.** Microsoft [warns](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-ssh) that a compromised remote machine can run code on your computer through VS Code Remote-SSH, and an agent has full control of its sandbox. Prefer to edit in the agent's app. We have not tested any editor.
 - Files are copied once, when the sandbox opens. Later edits on your machine do not reach it.
+- Keep SSH agent forwarding off for this connection (`ForwardAgent no`), or the sandbox could log in elsewhere with your keys.
 - Your own image needs `openssh-server` and a named user. The default image has both.
 
 ### Use an Agent Without Showing It Your API Key
@@ -223,7 +225,7 @@ agentopo setup check    # Proves that a monitored gVisor sandbox works
 agentopo setup remove   # Removes everything that setup installed
 ```
 
-- **Windows** needs WSL 2. Setup creates its own distro named `agentopo` in `~/.agentopo/environment` and leaves other distros alone.
+- **Windows** needs WSL 2. Setup creates its own distro named `agentopo` in `~/.agentopo/environment` and leaves other distros alone. Images and sandboxes together take at most half of the disk space that is free at that moment, and never more than 100 GB.
 - **Linux** needs systemd, a running Docker Engine, and `sudo`. Setup adds one runtime to `/etc/docker/daemon.json`, keeps a backup, and leaves other settings alone.
 - **macOS** has no gVisor environment yet. Use `--isolation container` there.
 
@@ -259,7 +261,7 @@ agentopo rm 9f2c41ab                  # Delete the sandbox with its login; saved
 - **What stays:** the project copy and the home directory of the agent, with its login, settings, and conversations. Everything else starts afresh, so programs installed with `sudo` are gone. Put them into your image.
 - `agentopo run claude` and `agentopo open` ask whether to continue an earlier session of the folder. A new session takes a fresh copy of your project and needs a new login.
 - "No conversation found" means that nobody talked to the agent in that session yet. Choose another one, or use `--new-chat`.
-- If the changes cannot be saved, for example because the disk is full, the command ends with exit code 1, and the sandbox is kept.
+- If the changes cannot be saved, for example because your disk is full, the command ends with exit code 1, and the sandbox is kept.
 - Later edits on your machine do not reach a resumed sandbox. Start a new session for them.
 - **A stopped sandbox still holds the login**, and it takes disk space for a copy of the project. `agentopo run --rm` keeps nothing but the changes.
 - Whatever a manipulated agent left in the project or its home directory is still there when you resume. Start a new session when you no longer trust the old one.
@@ -330,6 +332,7 @@ agentopo run --allow-all-domains claude
 - `-f, --file <path>`: Path to config file (default: `agentopo.yaml`)
 - `--rm`: Delete the sandbox after exit, so that it cannot be resumed. Its changes are still saved
 - `--allow-all-domains`: Let the sandbox reach every public host for this run (see above)
+- `--trust-config`: Accept everything that `agentopo.yaml` asks for, without asking, for this run (also for `open` and `resume --file`)
 - `--no-tty`: Disable pseudo-TTY allocation (useful for scripts or CI)
 - `-q, --quiet`: Suppress `[agentopo]` status lines on `stderr`
 
@@ -357,6 +360,7 @@ resources:
   cpus: 2
   memory: 4g
   pids_limit: 1024 # gVisor needs about two per process
+  disk: 20g # for the project copy and for the agent's home directory, each
 
 # audit records file activity; deny_read lists files that never enter the sandbox.
 fs:
@@ -366,7 +370,31 @@ fs:
     - "**/.env.*"
     - "**/*.pem"
     - "**/*.key"
+    - "**/*.p12"
+    - "**/*.pfx"
+    - "**/*.ppk"
+    - "**/*.jks"
+    - "**/*.keystore"
+    - "**/*.kdbx"
+    - "**/id_rsa"
+    - "**/id_ecdsa"
+    - "**/id_ed25519"
+    - "**/.ssh/**"
     - "**/.git/config"
+    - "**/.git/config.worktree"
+    - "**/.git/modules/**/config"
+    - "**/.git-credentials"
+    - "**/.netrc"
+    - "**/_netrc"
+    - "**/.npmrc"
+    - "**/.pypirc"
+    - "**/.aws/credentials"
+    - "**/.docker/config.json"
+    - "**/.kube/config"
+    - "**/credentials.json"
+    - "**/*.tfstate"
+    - "**/*.tfstate.*"
+    - "**/*.tfvars"
 
 # Only HTTPS to exactly these hosts works. The agent can send your code to any of them.
 network:

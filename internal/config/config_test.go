@@ -52,7 +52,7 @@ func TestLoadMinimalUsesDefaults(t *testing.T) {
 	if cfg.Workspace.Container != "/workspace" {
 		t.Errorf("Workspace.Container = %q, want /workspace", cfg.Workspace.Container)
 	}
-	if cfg.Resources.CPUs != 2 || cfg.Resources.Memory != "4g" || cfg.Resources.PIDsLimit != 1024 || cfg.Isolation != config.IsolationGVisor {
+	if cfg.Resources.CPUs != 2 || cfg.Resources.Memory != "4g" || cfg.Resources.PIDsLimit != 1024 || cfg.Resources.Disk != config.DefaultDisk || cfg.Isolation != config.IsolationGVisor {
 		t.Errorf("unexpected default resources: %+v", cfg.Resources)
 	}
 	if len(cfg.FS.DenyRead) == 0 {
@@ -77,6 +77,8 @@ func TestLoadValidationErrors(t *testing.T) {
 		{name: "infinite cpus", yaml: "image: alpine\nresources:\n  cpus: .inf\n"},
 		{name: "vanishing cpus", yaml: "image: alpine\nresources:\n  cpus: 1e-9\n"},
 		{name: "invalid memory", yaml: "image: alpine\nresources:\n  memory: lots\n"},
+		{name: "unlimited disk", yaml: "image: alpine\nresources:\n  disk: \"0\"\n"},
+		{name: "extra volume option", yaml: "image: alpine\nresources:\n  disk: 20g,exec\n"},
 		{name: "unlimited memory", yaml: "image: alpine\nresources:\n  memory: \"0\"\n"},
 		{name: "unlimited memory with unit", yaml: "image: alpine\nresources:\n  memory: 00g\n"},
 		{name: "invalid network egress", yaml: "image: alpine\nnetwork:\n  egress: open\n"},

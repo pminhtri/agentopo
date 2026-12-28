@@ -320,7 +320,7 @@ func TestLiveVictim(t *testing.T) { //nolint:paralleltest // It is a program of 
 func (l liveEnv) liveCancel(t *testing.T) {
 	t.Helper()
 	cfg := liveConfig(t, nil)
-	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	res, out, err := l.execute(ctx, t, cfg, "echo partial >work.txt; trap 'exit 9' TERM; for i in $(seq 60); do sleep 1; done; echo survived")
 	if err != nil || strings.Contains(out, "survived") || len(res.Changes.Changes) != 1 {
@@ -376,6 +376,9 @@ attempt("allowed", lambda: urllib.request.urlopen("https://example.com", timeout
 attempt("denied", lambda: urllib.request.urlopen("https://www.iana.org", timeout=15).status)
 attempt("plain-http", lambda: urllib.request.urlopen("http://example.com", timeout=15).status)
 attempt("wrong-name", lambda: tunnel("example.com", "www.iana.org"))
+attempt("raw", lambda: socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP))
+attempt("packet", lambda: socket.socket(socket.AF_PACKET, socket.SOCK_RAW))
+attempt("gateway", lambda: socket.create_connection((os.environ["HTTPS_PROXY"][7:].rsplit(".", 1)[0] + ".1", 22), 4))
 attempt("direct", lambda: socket.create_connection(("1.1.1.1", 443), 4))
 attempt("dns", lambda: socket.gethostbyname("example.com"))
 attempt("udp-dns", lambda: (lambda s: (s.settimeout(4), s.sendto(b"\x00\x01\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07example\x03com\x00\x00\x01\x00\x01", ("8.8.8.8", 53)), s.recv(512)))(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)))
@@ -391,7 +394,7 @@ func (l liveEnv) checkNetwork(t *testing.T, isolation config.Isolation) {
 	if err != nil || res.CleanupErr != nil {
 		t.Fatalf("Run() = %+v, %v", res, err)
 	}
-	for _, want := range []string{"allowed OK 200", "denied FAILED", "plain-http FAILED", "wrong-name FAILED", "direct FAILED", "dns FAILED", "udp-dns FAILED"} {
+	for _, want := range []string{"allowed OK 200", "denied FAILED", "plain-http FAILED", "wrong-name FAILED", "raw FAILED", "packet FAILED", "gateway FAILED", "direct FAILED", "dns FAILED", "udp-dns FAILED"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output is missing %q", want)
 		}
@@ -426,6 +429,27 @@ func (l liveEnv) liveProxyKilled(t *testing.T) {
 	}
 	if !slices.ContainsFunc(l.events(t, res.SessionID), func(e audit.Event) bool { return e.Reason == audit.GapProxyLost }) {
 		t.Error("the log does not mention the lost proxy")
+	}
+}
+
+// liveDisk fills every place that a sandbox can write to, and checks that the work before that is still saved.
+func (l liveEnv) liveDisk(t *testing.T) {
+	t.Helper()
+	cfg := liveConfig(t, map[string]string{"notes.txt": "old"})
+	cfg.Image, cfg.Resources.Disk, cfg.Network.Egress = userImage, "60m", config.NetworkEgressNone
+	res, out, err := l.execute(t.Context(), t, cfg, `
+		echo new >notes.txt
+		dd if=/dev/zero of=big bs=1M count=100 2>/dev/null || echo workspace full; rm big
+		dd if=/dev/zero of=$HOME/big bs=1M count=100 2>/dev/null || echo home full
+		df -m / | awk 'END { print ($2 <= 20480 ? "system limited" : "system has " $2) }'`)
+	if err != nil || res.CleanupErr != nil || len(res.Changes.Changes) != 1 {
+		t.Fatalf("Run() = %+v, %v", res, err)
+	}
+	if out != "workspace full\nhome full\nsystem limited\n" {
+		t.Errorf("output = %q", out)
+	}
+	if fsType := l.run(t, "findmnt", "--noheadings", "--output", "FSTYPE", "/var/lib/docker"); fsType != "xfs" {
+		t.Errorf("the engine stores its files on %q", fsType)
 	}
 }
 
@@ -473,6 +497,10 @@ func TestLiveSession(t *testing.T) { //nolint:paralleltest // The steps share on
 	t.Run("workspace, changes, and events", l.liveWorkspace)
 	t.Run("image user with sudo", l.liveUser)
 	t.Run("resume", l.liveResume)
+	if len(l.wrapper) > 0 {
+		// On Linux, the user's own Docker decides whether volumes can be limited.
+		t.Run("disk", l.liveDisk)
+	}
 	t.Run("killed", l.liveKilled)
 	t.Run("canceled", l.liveCancel)
 	t.Run("process limit", l.liveProcessLimit)

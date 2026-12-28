@@ -131,9 +131,11 @@ Only what the app does *through this connection* is isolated. Its local mode sti
 | `fs.deny_read` | Files that never enter the sandbox |
 | `credentials` | Model providers whose keys stay outside |
 | `image` | The [image](glossary.md#image) with your tools |
-| `resources` | Limits for CPU, memory, and processes |
+| `resources` | Limits for CPU, memory, processes, and disk space |
 
 The file can be shared with your team. It never contains keys.
+
+When the file asks for less protection than the defaults, `agentopo` shows what and asks you once. It asks again only when the file wants something new. See [Settings of a project](04-boundaries.md#settings-of-a-project).
 
 ## If something does not work
 
@@ -141,9 +143,11 @@ The file can be shared with your team. It never contains keys.
 | :--- | :--- | :--- |
 | `built without sentinel` | The program was built with a plain `go build` | Use `task build` |
 | `apt install` fails in the sandbox | The default package sources use plain HTTP, and only HTTPS is allowed | Install the packages in your own image |
+| `nobody can agree to these settings here` | A script runs `agentopo`, and `agentopo.yaml` asks for something that you have not accepted yet | Run the command once in a terminal, or add `--trust-config` |
 | A tool cannot reach the internet | Its host is not allowed, or it ignores the `HTTPS_PROXY` variable | See `agentopo events <id> --network`, and add the host if you trust it |
 | `No conversation found` | Nobody talked to the agent in that session | `agentopo resume <id> --new-chat` |
 | The sandbox ended by itself | Most likely it reached the memory or process limit | Raise `resources` |
+| `No space left on device` in the sandbox | It reached `resources.disk`, or images and sandboxes together reached the limit of the environment | Raise `resources.disk` for new sessions, or delete old ones with `agentopo rm` |
 | An agent does not start in your own image | The image is based on Alpine | Use one based on Debian, Ubuntu, or Fedora |
 
 The [README](../../README.md) describes every option.

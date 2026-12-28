@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -41,7 +42,11 @@ func NewHost(stateDir string, opts ...Option) (*Host, error) {
 		return nil, err
 	}
 	h := &Host{base: b, files: []file{{path: sentinelPath, mode: 0o755, data: b.sentinel}, selftest, unit}}
-	h.id = fingerprint(b.pins, h.files)
+	entry, err := addRuntime(nil)
+	if err != nil {
+		return nil, err
+	}
+	h.id = fingerprint(b.pins, append(slices.Clone(h.files), file{path: daemonFile, data: entry}))
 	return h, nil
 }
 

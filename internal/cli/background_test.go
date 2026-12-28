@@ -73,7 +73,9 @@ type background struct {
 func newBackground(t *testing.T) *background {
 	t.Helper()
 	writeConfig(t, backgroundConfig)
-	return &background{rt: &openRuntime{fakeRuntime: &fakeRuntime{}}, stateDir: t.TempDir()}
+	b := &background{rt: &openRuntime{fakeRuntime: &fakeRuntime{}}, stateDir: t.TempDir()}
+	agree(t, b.stateDir)
+	return b
 }
 
 func (b *background) execute(t *testing.T, input string, args ...string) result {
@@ -244,6 +246,7 @@ func TestOpenAfterCrash(t *testing.T) {
 	if err := os.WriteFile("agentopo.yaml", []byte(backgroundConfig), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
+	agree(t, b.stateDir)
 	if res := b.execute(t, "", "open"); res.err != nil || !strings.Contains(res.stderr, "session "+id) || !strings.Contains(res.stderr, "ended unexpectedly") {
 		t.Errorf("open = %v:\n%s", res.err, res.stderr)
 	}

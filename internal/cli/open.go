@@ -14,14 +14,17 @@ import (
 	"agentopo/internal/sandbox"
 )
 
+type openOptions struct {
+	configFile string
+	workspace  string
+	discard    bool
+	foreground bool
+	allowAll   bool
+	trust      bool
+}
+
 func newOpenCmd(global *globalOptions) *cobra.Command {
-	var (
-		configFile string
-		discard    bool
-		foreground bool
-		allowAll   bool
-		workspace  string
-	)
+	var opts openOptions
 	cmd := &cobra.Command{
 		Use:   "open",
 		Short: "Open a sandbox for desktop apps and editors that connect through SSH",
@@ -29,30 +32,31 @@ func newOpenCmd(global *globalOptions) *cobra.Command {
 			"It stays open in the background until `agentopo stop`, which also collects its changes. Address and key stay the same for a project.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return openSandbox(cmd, global, configFile, workspace, discard, foreground, allowAll)
+			return openSandbox(cmd, global, opts)
 		},
 	}
-	cmd.Flags().StringVarP(&configFile, "file", "f", config.DefaultFilename, "Path to agentopo.yaml")
-	cmd.Flags().StringVarP(&workspace, "workspace", "w", "", workspaceUsage)
-	cmd.Flags().BoolVar(&discard, "rm", false, rmUsage)
-	cmd.Flags().BoolVar(&foreground, "foreground", false, foregroundUsage)
-	cmd.Flags().BoolVar(&allowAll, "allow-all-domains", false, allowAllUsage)
+	cmd.Flags().StringVarP(&opts.configFile, "file", "f", config.DefaultFilename, "Path to agentopo.yaml")
+	cmd.Flags().StringVarP(&opts.workspace, "workspace", "w", "", workspaceUsage)
+	cmd.Flags().BoolVar(&opts.discard, "rm", false, rmUsage)
+	cmd.Flags().BoolVar(&opts.foreground, "foreground", false, foregroundUsage)
+	cmd.Flags().BoolVar(&opts.allowAll, "allow-all-domains", false, allowAllUsage)
+	cmd.Flags().BoolVar(&opts.trust, "trust-config", false, trustConfigUsage)
 	return cmd
 }
 
-func openSandbox(cmd *cobra.Command, global *globalOptions, configFile, workspace string, discard, foreground, allowAll bool) (err error) {
-	cfg, backend, err := global.loadConfig(configFile, workspace)
+func openSandbox(cmd *cobra.Command, global *globalOptions, opts openOptions) (err error) {
+	cfg, backend, err := global.loadConfig(cmd, opts.configFile, opts.workspace, opts.trust)
 	if err != nil {
 		return err
 	}
-	cfg.Network.AllowAll = allowAll
+	cfg.Network.AllowAll = opts.allowAll
 	stderr := cmd.ErrOrStderr()
 	writeRunWarnings(stderr, cfg)
 	client, err := global.daemonClient()
 	if err != nil {
 		return err
 	}
-	background := inBackground(foreground, cfg.Isolation)
+	background := inBackground(opts.foreground, cfg.Isolation)
 	if background {
 		if cfg.Workspace.Host, err = filepath.Abs(cfg.Workspace.Host); err != nil {
 			return fmt.Errorf("resolve workspace: %w", err)
@@ -64,18 +68,18 @@ func openSandbox(cmd *cobra.Command, global *globalOptions, configFile, workspac
 			return err
 		}
 	}
-	if !discard && global.interactive(cmd) {
+	if !opts.discard && global.interactive(cmd) {
 		earlier, err := global.offerEarlier(cmd, cfg, func(info sandbox.SessionInfo) bool { return info.Access })
 		if err != nil {
 			return err
 		}
 		if earlier != nil {
-			return continueSession(cmd, global, *earlier, resumeOptions{foreground: foreground}, &cfg, nil)
+			return continueSession(cmd, global, *earlier, resumeOptions{foreground: opts.foreground}, &cfg, nil)
 		}
 	}
 
 	if background {
-		return global.openInBackground(cmd, client, cfg, discard)
+		return global.openInBackground(cmd, client, cfg, opts.discard)
 	}
 	mgr, err := global.deps.Open(cmd.Context(), backend, stderr)
 	if err != nil {
@@ -85,7 +89,7 @@ func openSandbox(cmd *cobra.Command, global *globalOptions, configFile, workspac
 
 	res, err := mgr.OpenAccess(cmd.Context(), sandbox.OpenRequest{
 		Config: cfg,
-		Keep:   !discard,
+		Keep:   !opts.discard,
 		OnCreated: func(info runtime.SandboxInfo) {
 			writeRunBanner(stderr, mgr.RuntimeName(), cfg, info)
 		},
@@ -106,6 +110,6 @@ func writeAccess(w io.Writer, info sandbox.AccessInfo) {
 		"  key file     %s\n"+
 		"  folder       %s\n"+
 		"  fingerprint  %s\n"+
-		"  terminal     ssh -p %d -i \"%s\" %s@%s\n",
+		"  terminal     ssh -a -x -p %d -i \"%s\" %s@%s\n",
 		info.User, info.Host, info.Port, info.KeyFile, info.Folder, info.Fingerprint, info.Port, info.KeyFile, info.User, info.Host)
 }

@@ -6,6 +6,9 @@ import (
 	"fmt"
 )
 
+// systemDisk limits what a sandbox can write outside its volumes, such as packages that it installs.
+const systemDisk = "20g"
+
 type dockerRuntime struct {
 	Path        string   `json:"path"`
 	RuntimeArgs []string `json:"runtimeArgs"`
@@ -22,7 +25,7 @@ func addRuntime(current []byte) ([]byte, error) {
 	}
 	entry, err := json.Marshal(dockerRuntime{
 		Path:        runscPath,
-		RuntimeArgs: []string{"--pod-init-config=" + traceFile, "--allow-suid"},
+		RuntimeArgs: []string{"--pod-init-config=" + traceFile, "--allow-suid", "--overlay2=root:self,size=" + systemDisk},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("encode runtime: %w", err)

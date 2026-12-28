@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -36,7 +37,6 @@ func NewWSL(stateDir string, opts ...Option) (*WSL, error) {
 		{"wsl/start.sh", libDir + "/start.sh", 0o755},
 		{"selftest.sh", selftestPath, 0o755},
 		{"wsl/wsl.conf", "/etc/wsl.conf", 0o644},
-		{"wsl/daemon.json", "/etc/docker/daemon.json", 0o644},
 		{"wsl/ubuntu.sources", "/etc/apt/sources.list.d/ubuntu.sources", 0o644},
 		{"wsl/policy-rc.d", "/usr/sbin/policy-rc.d", 0o755},
 	} {
@@ -46,6 +46,11 @@ func NewWSL(stateDir string, opts ...Option) (*WSL, error) {
 		}
 		w.files = append(w.files, f)
 	}
+	engine, err := addRuntime(nil)
+	if err != nil {
+		return nil, err
+	}
+	w.files = append(w.files, file{path: daemonFile, mode: 0o644, data: engine})
 	w.id = fingerprint(b.pins, w.files)
 	w.files = append(w.files, file{path: markerFile, mode: 0o644, data: []byte(marker(w.id))})
 	return w, nil
@@ -57,11 +62,13 @@ func (w *WSL) Setup(ctx context.Context, confirm ConfirmFunc) error {
 		return fmt.Errorf("WSL 2 is required; install it with `wsl --install --no-distribution`: %w", err)
 	}
 
+	limit, diskErr := w.engineDisk()
 	err := w.verifyInstalled(ctx)
 	changes := []string{
 		"download Ubuntu " + ubuntuRelease + " and gVisor " + gvisorRelease + " (about 120 MB, checksums verified)",
 		fmt.Sprintf("create the WSL distro %q in %s", w.distro, w.diskDir()),
 		"install Docker inside that distro only; other distros are not touched",
+		fmt.Sprintf("let images and sandboxes take at most %d GB of this disk", limit>>30),
 	}
 	switch {
 	case err == nil:
@@ -75,6 +82,9 @@ func (w *WSL) Setup(ctx context.Context, confirm ConfirmFunc) error {
 		changes = slices.Insert(changes, 1, fmt.Sprintf("delete the outdated WSL distro %q, including its images and volumes", w.distro))
 	default:
 		return err
+	}
+	if diskErr != nil {
+		return diskErr
 	}
 	if err := approve(confirm, changes); err != nil {
 		return err
@@ -92,7 +102,7 @@ func (w *WSL) Setup(ctx context.Context, confirm ConfirmFunc) error {
 			return err
 		}
 	}
-	return w.create(ctx, rootfs)
+	return w.create(ctx, rootfs, limit)
 }
 
 // Check starts the engine if needed and runs a monitored test sandbox.
@@ -160,7 +170,7 @@ func (w *WSL) buildRootfs(ctx context.Context) (string, func(), error) {
 	return out.Name(), cleanup, nil
 }
 
-func (w *WSL) create(ctx context.Context, rootfs string) error {
+func (w *WSL) create(ctx context.Context, rootfs string, diskLimit uint64) error {
 	if err := os.MkdirAll(w.diskDir(), 0o750); err != nil {
 		return fmt.Errorf("create distro dir: %w", err)
 	}
@@ -170,7 +180,7 @@ func (w *WSL) create(ctx context.Context, rootfs string) error {
 	}
 
 	w.say("installing Docker in the distro")
-	if _, err := w.exec(ctx, "/bin/bash", libDir+"/provision.sh"); err != nil {
+	if _, err := w.exec(ctx, "/bin/bash", libDir+"/provision.sh", strconv.FormatUint(diskLimit, 10)); err != nil {
 		return undo(ctx, fmt.Errorf("set up the distro: %w", err), w.unregister)
 	}
 	w.say("the environment is ready: a test sandbox ran under gVisor and sentinel recorded it")
@@ -258,8 +268,12 @@ func (w *WSL) ensureUnused(ctx context.Context) error {
 	}
 	sessions := map[string]bool{}
 	// A stopped sandbox is only volumes, and deleting the distro would delete its work.
-	for _, list := range [][]string{{"docker", "container", "ls", "--all"}, {"docker", "volume", "ls"}} {
-		out, err := w.exec(ctx, append(list, "--filter", "label=agentopo.managed=true", "--format", `{{.Label "agentopo.session_id"}}`)...)
+	for _, list := range [][]string{
+		// What has no session counts as well, because deleting it could lose something too.
+		{"docker", "container", "ls", "--all", "--format", `{{or (.Label "agentopo.session_id") (.Label "agentopo.proxy_for") .ID}}`},
+		{"docker", "volume", "ls", "--format", `{{or (.Label "agentopo.session_id") .Name}}`},
+	} {
+		out, err := w.exec(ctx, append(list, "--filter", "label=agentopo.managed=true")...)
 		if err != nil {
 			return fmt.Errorf("check for sandboxes: %w", err)
 		}

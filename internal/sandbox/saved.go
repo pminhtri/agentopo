@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -199,6 +200,7 @@ func (s *savedSession) spec() runtime.SandboxSpec {
 		CPUs:               s.Config.Resources.CPUs,
 		Memory:             s.Config.Resources.Memory,
 		PIDsLimit:          s.Config.Resources.PIDsLimit,
+		Disk:               cmp.Or(s.Config.Resources.Disk, config.DefaultDisk),
 		NetworkEgress:      s.Config.Network.Egress,
 		Home:               s.Home,
 	}

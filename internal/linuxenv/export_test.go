@@ -22,3 +22,8 @@ func WithTestArtifacts(transport http.RoundTripper, ubuntu, gvisor []byte) Optio
 func WithTestSentinel(data string) Option {
 	return func(b *base) { b.sentinel = []byte(data) }
 }
+
+// WithTestFreeSpace stands in for the space that is left on the disk.
+func WithTestFreeSpace(bytes uint64) Option {
+	return func(b *base) { b.free = func(string) (uint64, error) { return bytes, nil } }
+}

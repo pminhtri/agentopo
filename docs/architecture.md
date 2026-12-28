@@ -81,7 +81,7 @@ flowchart TB
     subgraph L6["6 · Your review: nothing reaches the project before you apply it"]
         subgraph L5["5 · Outside monitoring: without a record, the sandbox is stopped"]
             subgraph L4["4 · Closed network: the egress proxy is the only way out"]
-                subgraph L3["3 · Container limits: CPU, memory, and processes are capped"]
+                subgraph L3["3 · Container limits: CPU, memory, processes, and disk are capped"]
                     subgraph L2["2 · Separate kernel: system calls go to gVisor"]
                         subgraph L1["1 · What is not there: secrets and host files were never copied in"]
                             A(["AI agent, free to do anything here"])
@@ -98,7 +98,7 @@ flowchart TB
 | :--- | :--- | :--- |
 | 1. What is not there | Reading `.env`, SSH keys, API keys | [Files](handbook/04-boundaries.md#files) |
 | 2. Separate kernel | Breaking out through a flaw in the Linux kernel | [Isolation](handbook/03-isolation.md) |
-| 3. Container limits | Using up your computer's CPU or memory | [Isolation](handbook/03-isolation.md#resource-limits) |
+| 3. Container limits | Using up your computer's CPU, memory, or disk | [Isolation](handbook/03-isolation.md#resource-limits) |
 | 4. Closed network | Sending data to unknown hosts, attacking your local network | [Network](handbook/04-boundaries.md#network) |
 | 5. Outside monitoring | Working unseen, or changing the log | [Activity log](handbook/05-activity-log.md) |
 | 6. Your review | Damaging your project, or planting code in it unnoticed | [Changes](handbook/04-boundaries.md#changes) |
@@ -132,6 +132,7 @@ sequenceDiagram
     participant S as Sandbox
 
     U->>A: agentopo run claude
+    A->>U: Ask, if agentopo.yaml weakens the sandbox in a new way
     A->>A: Check agentopo.yaml, the folder, and the API keys
     A->>P: Create a closed network, start the proxy, pass the rules and keys
     A->>S: Create the container and read its limits back
@@ -154,7 +155,7 @@ sequenceDiagram
 
 Two points are worth noting:
 
-- **The order matters.** The agent starts only after the limits were checked and `sentinel` is recording (steps 4 to 8).
+- **The order matters.** The agent starts only after the limits were checked and `sentinel` is recording (steps 5 to 9).
 - **The project is untouched until the last step.** Even if everything before it goes wrong, your files are as you left them.
 
 `agentopo open` works the same way, but SSH clients enter the sandbox instead of an agent in your terminal. A background process keeps it open until `agentopo stop`.
@@ -167,7 +168,7 @@ Two points are worth noting:
 
 | Event | Reaction |
 | :--- | :--- |
-| The engine ignored a limit, or uses another runtime than requested | The agent does not start |
+| The engine ignored a limit, uses another runtime than requested, or adds something such as a host folder | The agent does not start |
 | gVisor or `sentinel` is not available | The agent does not start. There is no silent change to a weaker mode |
 | Monitoring stops during a session and does not recover within seconds | The sandbox is ended, its changes are collected, and the log shows a gap |
 | The proxy stops | The sandbox is offline, because it has no other way out |
@@ -200,6 +201,7 @@ flowchart TB
         gateway
         agent
         provider
+        hostgroup
     end
     subgraph L5["Building blocks"]
         runtime
@@ -226,6 +228,7 @@ flowchart TB
     sandbox --> gateway
     sandbox --> agent
     sandbox --> provider
+    sandbox --> hostgroup
     linuxenv --> sentinel
     linuxenv --> workspace
     oci --> runtime
@@ -235,6 +238,8 @@ flowchart TB
     agent --> catalog
     provider --> catalog
     provider --> egress
+    hostgroup --> catalog
+    hostgroup --> egress
     runtime --> config
     config --> pathrule
 ```
@@ -254,6 +259,7 @@ The diagram leaves out some direct uses of lower layers, such as `sandbox` using
 | `egress` | Decides which connections are allowed, and adds API keys to model requests |
 | `gateway` | SSH keys and the local port of each project |
 | `agent`, `provider` | Read the descriptions of agents and model providers |
+| `hostgroup` | Names the hosts of common tasks, such as `npm` |
 | `catalog` | Reads a folder with one YAML file for each name |
 | `audit` | Event types, strict decoding, and storage of logs |
 | `textdiff` | Compares two texts |
@@ -271,10 +277,11 @@ Everything is below `~/.agentopo`, readable only by you.
 | `audit/<session>/` | The activity log, `events.jsonl` |
 | `results/<session>/` | Changed files, `changes.json`, and previous versions of files that `apply` replaced |
 | `sessions/<session>/` | What `resume` needs: settings and checksums. Names of providers, never keys |
+| `approvals/` | What you have accepted from each project's `agentopo.yaml` |
 | `connections/<project>/` | SSH keys and port of a project, for `agentopo open` |
 | `daemon/` | Socket and log of the background process |
 | `environment/` | The WSL distro on Windows, and downloads |
-| `agents/`, `providers/` | Your own descriptions, if you add any |
+| `agents/`, `providers/`, `host-groups/` | Your own descriptions, if you add any |
 
 The files *inside* a sandbox live in two *volumes* of the container engine, one for the project and one for the agent's home directory. `agentopo rm` deletes them.
 

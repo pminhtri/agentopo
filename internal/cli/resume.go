@@ -28,6 +28,7 @@ type resumeOptions struct {
 	noTTY      bool
 	quiet      bool
 	allowAll   bool
+	trust      bool
 	// foreground matters only for sessions of SSH clients.
 	foreground bool
 }
@@ -50,6 +51,7 @@ func newResumeCmd(global *globalOptions) *cobra.Command {
 	cmd.Flags().BoolVar(&opts.discard, "rm", false, rmUsage)
 	cmd.Flags().BoolVar(&opts.foreground, "foreground", false, foregroundUsage+"; for sessions that SSH clients use")
 	cmd.Flags().BoolVar(&opts.allowAll, "allow-all-domains", false, allowAllUsage)
+	cmd.Flags().BoolVar(&opts.trust, "trust-config", false, trustConfigUsage+"; matters only with --file")
 	cmd.Flags().BoolVar(&opts.noTTY, "no-tty", false, "Disable pseudo-TTY allocation")
 	cmd.Flags().BoolVarP(&opts.quiet, "quiet", "q", false, "Suppress agentopo banner output on stderr")
 	return cmd
@@ -70,6 +72,9 @@ func resumeSandbox(cmd *cobra.Command, global *globalOptions, opts resumeOptions
 	if opts.configFile != "" {
 		loaded, err := config.LoadFile(opts.configFile)
 		if err != nil {
+			return err
+		}
+		if err := global.approveConfig(cmd, opts.configFile, loaded, opts.trust); err != nil {
 			return err
 		}
 		cfg, effective = &loaded, loaded

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -80,6 +81,7 @@ type fakeWSL struct {
 	provisionErr error
 
 	calls    []string
+	disk     string
 	imported map[string][]entry
 }
 
@@ -125,8 +127,9 @@ func (f *fakeWSL) exec(command string) ([]byte, error) {
 		return []byte("/etc/agentopo/ready\n"), nil
 	case command == "/bin/cat /etc/agentopo/ready":
 		return []byte(f.ready), nil
-	case strings.HasSuffix(command, "provision.sh"):
+	case strings.Contains(command, "provision.sh "):
 		f.calls = append(f.calls, "provision")
+		_, f.disk, _ = strings.Cut(command, "provision.sh ")
 		if f.provisionErr == nil {
 			f.ready = f.marker
 		}
@@ -178,7 +181,7 @@ func newTestWSL(t *testing.T, stateDir string, runner linuxenv.Runner, files dow
 		files = downloads{"ubuntu.tar.gz": ubuntu, "gvisor.tar.bz2": gvisor}
 	}
 	env, err := linuxenv.NewWSL(stateDir, linuxenv.WithRunner(runner), linuxenv.WithTestSentinel("sentinel"),
-		linuxenv.WithTestArtifacts(files, ubuntu, gvisor))
+		linuxenv.WithTestFreeSpace(60<<30), linuxenv.WithTestArtifacts(files, ubuntu, gvisor))
 	if err != nil {
 		t.Fatalf("NewWSL() error: %v", err)
 	}
@@ -199,7 +202,7 @@ func TestWSLSetupCreatesDistroOnce(t *testing.T) {
 	for name, want := range map[string]string{
 		"etc/wsl.conf":                                           "[automount]\nenabled=false",
 		"etc/apt/sources.list.d/ubuntu.sources":                  "snapshot.ubuntu.com/ubuntu/2026",
-		"etc/docker/daemon.json":                                 "agentopo-gvisor",
+		"etc/docker/daemon.json":                                 "--overlay2=root:self,size=20g",
 		"usr/local/lib/agentopo/sentinel":                        "sentinel",
 		"usr/local/lib/agentopo/gvisor/runsc":                    "",
 		"usr/local/lib/agentopo/gvisor/gvisor-bin/gvisor_sentry": "",
@@ -208,6 +211,9 @@ func TestWSLSetupCreatesDistroOnce(t *testing.T) {
 		if len(got) != 1 || !strings.Contains(got[0].data, want) {
 			t.Errorf("%s = %+v, want one entry containing %q", name, got, want)
 		}
+	}
+	if wsl.disk != strconv.Itoa(30<<30) {
+		t.Errorf("the engine may use %s bytes, want half of the free space", wsl.disk)
 	}
 	if etc := wsl.imported["etc"]; len(etc) != 1 || etc[0].hdr.Mode != 0o711 {
 		t.Errorf("existing directory was changed: %+v", etc)
@@ -303,6 +309,18 @@ func TestWSLSetupFailuresLeaveNothingBehind(t *testing.T) {
 		}
 		if left, _ := os.ReadDir(stateDir); len(left) != 0 {
 			t.Errorf("files were written before the user agreed: %v", left)
+		}
+	})
+
+	t.Run("disk nearly full", func(t *testing.T) {
+		t.Parallel()
+		wsl := &fakeWSL{}
+		env, err := linuxenv.NewWSL(t.TempDir(), linuxenv.WithRunner(wsl), linuxenv.WithTestSentinel("sentinel"), linuxenv.WithTestFreeSpace(19<<30))
+		if err != nil {
+			t.Fatalf("NewWSL() error: %v", err)
+		}
+		if err := env.Setup(t.Context(), yes); err == nil || !strings.Contains(err.Error(), "only 19 GB are free") || wsl.called("--import") {
+			t.Errorf("Setup() error = %v, calls %q", err, wsl.calls)
 		}
 	})
 

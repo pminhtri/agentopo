@@ -129,7 +129,7 @@ func TestBrokerReplacesCredentials(t *testing.T) {
 	h := startBroker(t, &brokerHarness{}, "api.example.com", fakeResolver{"10.0.0.1", publicAddr})
 	resp := h.send(t, http.MethodPost, "/v1/responses?beta=true&key=own&$key=own&api_key=own&$exampleProject=other&exampleproject=other", http.Header{
 		"Authorization": {"Bearer placeholder"}, "X-Api-Key": {"own"}, "X-Goog-Api-Key": {"own"}, "X-Auth-Token": {"own"}, "Example-Project": {"other"},
-		"Cookie": {"a=b"}, "X-Forwarded-For": {"1.2.3.4"}, "Example-Version": {"2026-01-01"},
+		"Cookie": {"a=b"}, "X-Forwarded-For": {"1.2.3.4"}, "Example-Version": {"2026-01-01"}, "X-Http-Method-Override": {"DELETE"}, "X-Method-Override": {"DELETE"},
 	})
 	if resp.StatusCode != http.StatusOK || resp.Header.Get("Set-Cookie") != "" {
 		t.Errorf("response = %d with cookie %q", resp.StatusCode, resp.Header.Get("Set-Cookie"))
@@ -142,7 +142,7 @@ func TestBrokerReplacesCredentials(t *testing.T) {
 	if keys := got.Header["Authorization"]; len(keys) != 1 || keys[0] != "Bearer "+testKey {
 		t.Errorf("Authorization = %q, want only the real key", keys)
 	}
-	for _, name := range []string{"X-Api-Key", "X-Goog-Api-Key", "X-Auth-Token", "Example-Project", "Cookie", "X-Forwarded-For"} {
+	for _, name := range []string{"X-Api-Key", "X-Goog-Api-Key", "X-Auth-Token", "Example-Project", "Cookie", "X-Forwarded-For", "X-Http-Method-Override", "X-Method-Override"} {
 		if value := got.Header.Get(name); value != "" {
 			t.Errorf("%s = %q reached the provider", name, value)
 		}

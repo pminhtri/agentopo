@@ -30,10 +30,11 @@ type runOptions struct {
 	quiet      bool
 	update     bool
 	allowAll   bool
+	trust      bool
 }
 
 func runSandbox(cmd *cobra.Command, global *globalOptions, opts runOptions, command []string) (err error) {
-	cfg, backend, err := global.loadConfig(opts.configFile, opts.workspace)
+	cfg, backend, err := global.loadConfig(cmd, opts.configFile, opts.workspace, opts.trust)
 	if err != nil {
 		return err
 	}

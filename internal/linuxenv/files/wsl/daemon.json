@@ -1,8 +1,0 @@
-{
-  "runtimes": {
-    "agentopo-gvisor": {
-      "path": "/usr/local/lib/agentopo/gvisor/runsc",
-      "runtimeArgs": ["--pod-init-config=/etc/agentopo/trace.json", "--allow-suid"]
-    }
-  }
-}

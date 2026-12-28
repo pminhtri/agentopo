@@ -41,6 +41,11 @@ type inspectedContainer struct {
 	Config  inspectedConfig `json:"Config"`
 
 	HostConfig inspectedHostConfig `json:"HostConfig"`
+	Mounts     []struct {
+		Type        string `json:"Type"`
+		Source      string `json:"Source"`
+		Destination string `json:"Destination"`
+	} `json:"Mounts"`
 
 	NetworkSettings struct {
 		Networks map[string]struct {
@@ -55,6 +60,43 @@ type inspectedHostConfig struct {
 	MemorySwap int64  `json:"MemorySwap"`
 	NanoCPUs   int64  `json:"NanoCpus"`
 	PIDsLimit  *int64 `json:"PidsLimit"`
+
+	Privileged bool              `json:"Privileged"`
+	CapAdd     []string          `json:"CapAdd"`
+	Devices    []json.RawMessage `json:"Devices"`
+	PidMode    string            `json:"PidMode"`
+	IpcMode    string            `json:"IpcMode"`
+	UTSMode    string            `json:"UTSMode"`
+}
+
+// checkIsolation finds what nobody asked for. An engine's own configuration can add it to every container.
+func (c inspectedContainer) checkIsolation(network string) error {
+	host := c.HostConfig
+	switch {
+	case host.Privileged:
+		return errors.New("the container is privileged")
+	case len(host.CapAdd) > 0:
+		return fmt.Errorf("the container has extra capabilities: %q", host.CapAdd)
+	case len(host.Devices) > 0:
+		return errors.New("the container has devices of the host")
+	default:
+	}
+	for _, mode := range []string{host.PidMode, host.IpcMode, host.UTSMode} {
+		if mode == "host" || strings.HasPrefix(mode, "container:") {
+			return fmt.Errorf("the container shares a namespace (%q)", mode)
+		}
+	}
+	for _, mount := range c.Mounts {
+		if mount.Type != "volume" {
+			return fmt.Errorf("%q is mounted at %q", mount.Source, mount.Destination)
+		}
+	}
+	for name := range c.NetworkSettings.Networks {
+		if name != network {
+			return fmt.Errorf("the container is also connected to the network %q", name)
+		}
+	}
+	return nil
 }
 
 func (l inspectedHostConfig) checkLimits(wantPIDs int64) error {

@@ -66,6 +66,7 @@ func OpenGVisor(ctx context.Context, env linuxenv.Environment, progress io.Write
 		oci.WithRunner(oci.NewWrappedRunner(conn.Wrapper, "docker")),
 		oci.WithSandboxRuntime(linuxenv.RuntimeName),
 		oci.WithProgressWriter(progress),
+		oci.WithDiskLimit(conn.LimitsDisk),
 	)
 	return NewManager(engine, append([]Option{WithIsolation(config.IsolationGVisor), WithMonitor(conn), WithCloser(conn.Close), WithProxyProgram(linuxenv.Sentinel)}, opts...)...), nil
 }

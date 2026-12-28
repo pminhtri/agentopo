@@ -53,6 +53,8 @@ type Dialect struct {
 	CopyInArgs []string
 	// CommitArgs make the engine save an image without ONBUILD instructions.
 	CommitArgs []string
+	// VolumeSize names the volume option that limits its size, or is empty when the engine has none that works everywhere.
+	VolumeSize string
 	// ExportVolume and CopyOutToFile work around clients that cannot copy from a container to standard output.
 	ExportVolume  bool
 	CopyOutToFile bool
@@ -84,6 +86,13 @@ func WithSandboxRuntime(name string) Option {
 	}
 }
 
+// WithDiskLimit tells that the engine's storage can limit volumes, so a missing limit is an error.
+func WithDiskLimit(required bool) Option {
+	return func(e *Engine) {
+		e.requireDiskLimit = required
+	}
+}
+
 // Engine manages sandboxes through OCI-compatible container CLIs (Docker and Podman).
 type Engine struct {
 	dialect  Dialect
@@ -92,6 +101,8 @@ type Engine struct {
 	now      func() time.Time
 	// sandboxRuntime is empty for the engine's default runtime, which shares the host kernel.
 	sandboxRuntime string
+	// requireDiskLimit refuses to work without a limit for each volume.
+	requireDiskLimit bool
 }
 
 // NewEngine constructs an OCI Engine for the given Dialect.
@@ -120,6 +131,7 @@ func dockerDialect() Dialect {
 		PingHint:      "is Docker running?",
 		StatsFormat:   "{{json .}}",
 		UplinkNetwork: "bridge",
+		VolumeSize:    "size",
 		NetworkArgs: []string{
 			"--opt", "com.docker.network.bridge.gateway_mode_ipv4=isolated",
 			"--opt", "com.docker.network.bridge.gateway_mode_ipv6=isolated",
@@ -214,7 +226,7 @@ func (e *Engine) createResources(ctx context.Context, spec runtime.SandboxSpec) 
 		}
 		return e.createContainer(ctx, spec, netName)
 	}
-	if err := e.createVolume(ctx, spec.SessionID, resourceName(spec.SessionID)); err != nil {
+	if err := e.createVolume(ctx, spec, resourceName(spec.SessionID)); err != nil {
 		return runtime.SandboxInfo{}, err
 	}
 	spec.Home = ""
@@ -230,7 +242,7 @@ func (e *Engine) createResources(ctx context.Context, spec runtime.SandboxSpec) 
 	if err := errors.Join(err, e.removeContainer(ctx, info.ContainerName)); err != nil {
 		return runtime.SandboxInfo{}, err
 	}
-	if err := e.createVolume(ctx, spec.SessionID, homeVolume(spec.SessionID)); err != nil {
+	if err := e.createVolume(ctx, spec, homeVolume(spec.SessionID)); err != nil {
 		return runtime.SandboxInfo{}, err
 	}
 	spec.Home = owner.Home
@@ -245,7 +257,7 @@ func (e *Engine) createContainer(ctx context.Context, spec runtime.SandboxSpec, 
 		return runtime.SandboxInfo{}, fmt.Errorf("create sandbox container: %w", err)
 	}
 
-	if err := e.verifyContainer(ctx, spec); err != nil {
+	if err := e.verifyContainer(ctx, spec, netName); err != nil {
 		return runtime.SandboxInfo{}, e.undo(ctx, err, func(ctx context.Context) error {
 			return e.removeContainer(ctx, containerName)
 		})
@@ -270,14 +282,19 @@ func (e *Engine) createContainer(ctx context.Context, spec runtime.SandboxSpec, 
 
 func (e *Engine) isolationArgs() []string {
 	if e.sandboxRuntime == "" {
-		return append([]string{"--security-opt", "no-new-privileges:true"}, e.dialect.SandboxArgs...)
+		return slices.Concat([]string{
+			"--security-opt", "no-new-privileges:true",
+			// Raw sockets could forge packets to the engine's machine, although the network has no way out.
+			"--cap-drop", "NET_RAW", "--cap-drop", "MKNOD", "--cap-drop", "AUDIT_WRITE",
+		}, e.dialect.SandboxArgs)
 	}
 	// The runtime's own kernel is the boundary, so sudo may work inside.
 	return append([]string{"--runtime", e.sandboxRuntime}, e.dialect.SandboxArgs...)
 }
 
-// verifyContainer reads the settings back, because an engine may drop one with only a warning.
-func (e *Engine) verifyContainer(ctx context.Context, spec runtime.SandboxSpec) error {
+// verifyContainer reads the settings back, because an engine may drop one with only a warning
+// or add others from its own configuration files.
+func (e *Engine) verifyContainer(ctx context.Context, spec runtime.SandboxSpec, netName string) error {
 	ins, err := e.inspectManaged(ctx, spec.SessionID)
 	if err != nil {
 		return fmt.Errorf("verify sandbox: %w", err)
@@ -287,6 +304,9 @@ func (e *Engine) verifyContainer(ctx context.Context, spec runtime.SandboxSpec) 
 	}
 	if err := ins.HostConfig.checkLimits(spec.PIDsLimit); err != nil {
 		return fmt.Errorf("%s did not apply every resource limit; refusing to run: %w", e.dialect.Backend, err)
+	}
+	if err := ins.checkIsolation(netName); err != nil {
+		return fmt.Errorf("%s connects the sandbox to this machine; check its configuration: %w", e.dialect.Backend, err)
 	}
 	return nil
 }
@@ -605,6 +625,8 @@ func buildCreateArgs(spec runtime.SandboxSpec, containerName, netName string, cr
 		"--memory", spec.Memory,
 		"--memory-swap", spec.Memory,
 		"--pids-limit", strconv.FormatInt(spec.PIDsLimit, 10),
+		// The host reads the output directly, and a second copy without a limit could fill the disk.
+		"--log-driver", "none",
 		"--workdir", spec.WorkspaceContainer,
 		"--label", LabelManaged+"=true",
 		"--label", LabelSessionID+"="+spec.SessionID,
@@ -620,10 +642,21 @@ func buildCreateArgs(spec runtime.SandboxSpec, containerName, netName string, cr
 		args = append(args, "--volume", homeVolume(spec.SessionID)+":"+spec.Home)
 	}
 	args = append(args, extra...)
-	for _, k := range slices.Sorted(maps.Keys(spec.Env)) {
-		args = append(args, "--env", k+"="+spec.Env[k])
+	env := withoutHostProxy(spec.Env)
+	for _, k := range slices.Sorted(maps.Keys(env)) {
+		args = append(args, "--env", k+"="+env[k])
 	}
 
 	args = append(args, spec.Image)
 	return append(args, spec.Command...)
+}
+
+// withoutHostProxy names every proxy variable. Engines otherwise fill in those of the host, whose addresses can hold a password.
+func withoutHostProxy(env map[string]string) map[string]string {
+	out := make(map[string]string, len(env))
+	for _, name := range []string{"HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "ALL_PROXY", "NO_PROXY"} {
+		out[name], out[strings.ToLower(name)] = "", ""
+	}
+	maps.Copy(out, env)
+	return out
 }

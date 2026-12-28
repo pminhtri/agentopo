@@ -20,6 +20,7 @@ resources:
   cpus: 2
   memory: 4g
   pids_limit: 1024 # gVisor needs about two per process
+  disk: 20g # for the project copy and for the agent's home directory, each
 
 # audit: record file activity (see `agentopo events`). deny_read: files that never enter the sandbox.
 fs:
@@ -29,7 +30,31 @@ fs:
     - "**/.env.*"
     - "**/*.pem"
     - "**/*.key"
+    - "**/*.p12"
+    - "**/*.pfx"
+    - "**/*.ppk"
+    - "**/*.jks"
+    - "**/*.keystore"
+    - "**/*.kdbx"
+    - "**/id_rsa"
+    - "**/id_ecdsa"
+    - "**/id_ed25519"
+    - "**/.ssh/**"
     - "**/.git/config"
+    - "**/.git/config.worktree"
+    - "**/.git/modules/**/config"
+    - "**/.git-credentials"
+    - "**/.netrc"
+    - "**/_netrc"
+    - "**/.npmrc"
+    - "**/.pypirc"
+    - "**/.aws/credentials"
+    - "**/.docker/config.json"
+    - "**/.kube/config"
+    - "**/credentials.json"
+    - "**/*.tfstate"
+    - "**/*.tfstate.*"
+    - "**/*.tfvars"
 
 # Outbound network policy. Only HTTPS to exactly these names works, through a proxy that records every connection.
 # The agent can send your code to any name listed here, so add hosts such as github.com only when it needs them.

@@ -2,6 +2,7 @@
 
 A sandbox without any opening would be safe and useless. The agent needs your code, a model, and perhaps some packages. This chapter describes each opening and how it is guarded.
 
+- [Settings of a project](#settings-of-a-project): why it cannot weaken its own sandbox
 - [Files](#files): how the project gets in
 - [Changes](#changes): how the work gets out
 - [Network](#network): what the agent can reach
@@ -9,6 +10,27 @@ A sandbox without any opening would be safe and useless. The agent needs your co
 - [SSH](#ssh): how apps get in
 - [Sessions](#sessions): what stays for later
 - [Installing agents](#installing-agents): why a project cannot do it
+
+## Settings of a project
+
+`agentopo.yaml` is part of the project, so a stranger may have written it, or a `git pull` may have changed it. It can always make the sandbox stricter. When it asks for *less* protection than the defaults, `agentopo` needs your consent first:
+
+```text
+$ agentopo run claude
+agentopo.yaml asks for less protection than usual:
+  network.allow_domains: docs.example.com
+      the agent can send your files there
+  credentials: openai
+      the agent can spend money with your key
+Do you accept this for the project? [y/N]
+```
+
+This concerns allowed hosts, API keys, a plain container, a log that is turned off, usual secrets that are no longer withheld, and higher limits.
+
+- `agentopo` remembers your answer for this file. It asks again only when the file wants something that you have not accepted before, and shows only what is new.
+- Without a terminal, nobody can answer, so the command stops. `--trust-config` accepts everything for one run. In a script, use it only for projects whose settings you control.
+- What you choose yourself on the command line, such as `--isolation container`, needs no question.
+- `agentopo resume` continues with the settings that the session started with.
 
 ## Files
 
@@ -18,7 +40,7 @@ A sandbox without any opening would be safe and useless. The agent needs your co
 2. It notes a [checksum](glossary.md#checksum) of each file. This is the *baseline* that changes are compared with later.
 3. It sends the copy into a [volume](glossary.md#volume), a storage area of the container engine.
 
-Files that were left out are called *withheld*. By default, these are `.env` files, private keys, and `.git/config`, which can contain the address and password of a Git server. A link to a withheld file does not help the agent, because the target is not there either.
+Files that were left out are called *withheld*. By default, these are files that usually hold secrets: `.env`, private keys, `.npmrc`, `.netrc`, cloud credentials, Terraform state, and `.git/config`, which can contain the password of a Git server. The list in your `agentopo.yaml` replaces the default one, so add your own patterns there. A link to a withheld file does not help the agent, because the target is not there either.
 
 A project can set `workspace.host` only to a folder inside itself. Otherwise, a stranger's `agentopo.yaml` could ask for your home directory. Only you can choose another folder, with `--workspace`.
 
@@ -68,7 +90,7 @@ For each connection, the proxy checks:
 1. **Is the name on the list?** Only exact names count. `example.com` does not include `api.example.com`.
 2. **Is it HTTPS, on port 443?** Everything else is refused.
 3. **Is the address public?** The proxy looks the name up itself and refuses private addresses. Otherwise, an attacker could let a harmless name point to your router. This is called [DNS rebinding](glossary.md#dns-rebinding).
-4. **Does the encrypted connection ask for the same name?** This prevents asking for one host and talking to another behind the same address.
+4. **Does the encrypted connection ask for the same name?** This prevents asking for one host and talking to another behind the same address. What happens *inside* the encrypted connection stays hidden. A large hosting service may therefore pass a request on to another of its customers.
 
 The decision is recorded **before** any data leaves. If recording fails, the connection is refused.
 
@@ -95,6 +117,7 @@ sequenceDiagram
 ```
 
 - The real key is never in a file, a command line, a container setting, or the log.
+- The proxy settings of your computer, whose addresses can contain a password, do not reach the sandbox either.
 - Each broker talks to **one** host and accepts only the requests that agents need. The agent cannot use your key to read stored files or manage your account.
 - The provider's host is removed from the allowlist, so the agent cannot send your code to someone else's account there.
 
@@ -118,6 +141,8 @@ flowchart LR
 - Only the project's key is accepted, never a password. The private half stays on your computer, readable only by you.
 
 A [background process](glossary.md#background-process) keeps the sandbox open after you close the terminal. It starts when it is needed, has no more rights than you, and ends when it has had nothing to do for a while. Other programs control it through a private [socket](glossary.md#unix-socket) that only you can open.
+
+**Turn agent forwarding off for this connection.** With `ForwardAgent yes` in your SSH settings, the sandbox could log in elsewhere with *your* keys. The `ssh` command that `agentopo open` prints turns it off with `-a`. In `~/.ssh/config`, use `ForwardAgent no` for the sandbox.
 
 **The app itself can be a way out.** An editor that trusts the remote side may do things on your computer that the sandbox asks for. Microsoft [warns](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-ssh) about this for VS Code. `agentopo` cannot prevent it.
 

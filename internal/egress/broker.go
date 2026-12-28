@@ -29,6 +29,8 @@ var (
 	routePattern  = regexp.MustCompile(`^(GET|POST) ((?:/[A-Za-z0-9_*:-][A-Za-z0-9._*:-]*)+)$`)
 	// credentialName matches headers and query parameters that could select another account.
 	credentialName = regexp.MustCompile(`(?i)(^key|authorization|cookie|api[-_]?key|token|secret)$`)
+	// methodOverride matches headers that make some servers act on another method than the one that was checked.
+	methodOverride = regexp.MustCompile(`(?i)^x-(http-)?method(-override)?$`)
 )
 
 // Upstream describes the one host that a key is for, and the least that an agent needs from it.
@@ -161,10 +163,10 @@ func NewBroker(upstream Upstream, key string, record func(Decision) error, opts 
 	return b, nil
 }
 
-// removeCredentials keeps the client from choosing who it acts as.
+// removeCredentials keeps the client from choosing who it acts as, or another action than the one that was checked.
 func removeCredentials(r *http.Request, upstream Upstream) {
 	for name := range r.Header {
-		if credentialName.MatchString(name) {
+		if credentialName.MatchString(name) || methodOverride.MatchString(name) {
 			r.Header.Del(name)
 		}
 	}

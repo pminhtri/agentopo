@@ -24,7 +24,9 @@ const stopGrace = 5 * time.Second
 type Connection struct {
 	// Wrapper is the program and arguments that lead into the environment; it is empty on Linux.
 	Wrapper []string
-	close   func() error
+	// LimitsDisk tells that the engine can limit the size of volumes.
+	LimitsDisk bool
+	close      func() error
 }
 
 // Connect starts the environment if needed. Close the connection when no sandbox needs it anymore.
@@ -32,7 +34,7 @@ func (w *WSL) Connect(ctx context.Context) (*Connection, error) {
 	if err := w.verifyInstalled(ctx); err != nil {
 		return nil, err
 	}
-	c := &Connection{Wrapper: append([]string{"wsl.exe"}, w.execArgs()...)}
+	c := &Connection{Wrapper: append([]string{"wsl.exe"}, w.execArgs()...), LimitsDisk: true}
 
 	// WSL stops a distro within seconds of its last session, even while Docker runs in it.
 	// This session lasts until its input closes, which also happens when agentopo dies.

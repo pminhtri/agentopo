@@ -102,6 +102,7 @@ func newRunCmd(global *globalOptions) *cobra.Command {
 	cmd.Flags().StringVarP(&opts.workspace, "workspace", "w", "", workspaceUsage)
 	cmd.Flags().BoolVar(&opts.discard, "rm", false, rmUsage)
 	cmd.Flags().BoolVar(&opts.allowAll, "allow-all-domains", false, allowAllUsage)
+	cmd.Flags().BoolVar(&opts.trust, "trust-config", false, trustConfigUsage)
 	cmd.Flags().BoolVar(&opts.update, "update", false, "Install the newest version of the named agent")
 	// Everything after the agent's name belongs to the agent.
 	cmd.Flags().SetInterspersed(false)
